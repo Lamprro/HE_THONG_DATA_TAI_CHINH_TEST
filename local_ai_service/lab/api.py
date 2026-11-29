@@ -1,0 +1,306 @@
+"""HTTP API + admin UI for the Local AI lab (bind 127.0.0.1; Bearer token for admin /api routes)."""
+from contextlib import asynccontextmanager
+import hmac
+from typing import Any, Literal, Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import audit, backend, engine, jobs, lifecycle, maintenance, settings, splitters, store
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    jobs.start()
+    yield
+
+
+app = FastAPI(title="Local AI Lab", version="1.1.0", lifespan=lifespan)
+
+
+def auth(request: Request):
+    header = request.headers.get("authorization", "")
+    if not hmac.compare_digest(header, "Bearer " + settings.service_token()):
+        raise HTTPException(401, "Unauthorized")
+
+
+@app.exception_handler(ValueError)
+def _bad_request(_, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=400, content=dict(detail=str(exc)))
+
+
+class Reason(BaseModel):
+    reason: str = Field(min_length=5, max_length=300)
+
+
+class FillRequest(BaseModel):
+    apply: bool = False
+    kinds: list[Literal["PRICE", "INDEX", "FINANCIAL"]] = ["PRICE", "INDEX", "FINANCIAL"]
+    symbols: list[str] = []
+    reason: str = Field(default="Bổ sung dữ liệu cho Local AI", min_length=5)
+    timeout_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class DatasetRequest(BaseModel):
+    snapshot_id: str
+    frequency: Literal["quarter", "month"]
+    financial: bool = False
+    business_date: str
+    name: Optional[str] = None
+    timeout_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class ExperimentRequest(BaseModel):
+    dataset_id: str
+    config: dict[str, Any] = {}
+    reason: str = "Đánh giá thủ công"
+    timeout_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class TrainRequest(BaseModel):
+    experiment_id: str
+    role: Literal["selected", "challenger", "baseline"] = "selected"
+    timeout_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class RollbackRequest(Reason):
+    frequency: Literal["quarter", "month"]
+
+
+class ForwardRequest(BaseModel):
+    prediction_id: str
+    observed_dataset_id: str
+
+
+class Through(BaseModel):
+    through: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    timeout_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class PipelineRequest(Reason):
+    fill_data: bool = False
+    train: bool = True
+    through: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    timeout_seconds: Optional[int] = Field(default=None, ge=10, le=86400)
+
+
+class AutoSettings(BaseModel):
+    enabled: bool
+    fill_data: bool = False
+    train: bool = True
+    interval_minutes: int = Field(default=360, ge=5, le=10080)
+
+
+class CleanupRequest(BaseModel):
+    keep: int = Field(default=settings.RETENTION_KEEP_RELEASES, ge=0, le=50)
+    keep_logs: int = Field(default=settings.RETENTION_KEEP_LOGS, ge=0, le=500)
+    dry_run: bool = True
+
+
+def job_view(job):
+    if job is None:
+        raise HTTPException(404, "Job not found")
+    path = jobs.log_path(job["id"])
+    job["log"] = path.read_text(encoding="utf-8")[-6000:] if path.exists() else ""
+    return job
+
+
+@app.get("/api/health")
+def health():
+    return dict(status="UP", service="local-ai-lab")
+
+
+@app.get("/api/public/rankings/active")
+def public_rankings(frequency: Optional[Literal["quarter", "month"]] = None):
+    """Sanitized read-only ranking feed for main backend/FE integration (P2-2)."""
+    return lifecycle.public_active_rankings(frequency)
+
+
+@app.get("/api/overview", dependencies=[Depends(auth)])
+def overview():
+    try:
+        backend_status = backend.Backend().health().get("status")
+    except Exception as exc:
+        backend_status = "DOWN: " + str(exc)[:80]
+    return dict(readiness=store.kv_get("last_readiness"), auto=store.kv_get("auto", jobs.DEFAULT_AUTO),
+                notifications=jobs.auto_notifications(unread_only=False)[:10],
+                unread_notifications=len(jobs.auto_notifications(unread_only=True)),
+                retention_defaults=dict(keep=settings.RETENTION_KEEP_RELEASES, keep_logs=settings.RETENTION_KEEP_LOGS),
+                backend=dict(url=settings.BACKEND_URL, status=backend_status,
+                             credentials_configured=bool(__import__("os").environ.get(settings.BACKEND_USERNAME_ENV))),
+                counts={t: len(store.find(t, limit=10000)) for t in ("snapshots", "datasets", "experiments", "models")},
+                active=lifecycle.active_predictions(), running=store.find("jobs", "status IN ('QUEUED','RUNNING')"))
+
+
+@app.post("/api/notifications/ack", dependencies=[Depends(auth)])
+def ack_notifications():
+    return jobs.acknowledge_notifications()
+
+
+@app.get("/api/options", dependencies=[Depends(auth)])
+def options():
+    return dict(algorithms={k: v[1] for k, v in engine.algorithms().items()}, baselines=engine.BASELINES,
+                feature_sets=engine.FEATURE_SETS, split_strategies=splitters.DEFAULTS,
+                default_config=engine.default_config(), pipeline=store.kv_get("pipeline_config", jobs.DEFAULT_PIPELINE),
+                job_timeout_seconds=settings.JOB_TIMEOUT_SECONDS)
+
+
+@app.post("/api/readiness", dependencies=[Depends(auth)])
+def readiness_job(req: Optional[Through] = None):
+    return dict(job_id=jobs.submit("readiness", (req or Through()).model_dump()))
+
+
+@app.post("/api/fill", dependencies=[Depends(auth)])
+def fill(req: FillRequest):
+    return dict(job_id=jobs.submit("fill_data", req.model_dump(), reason=req.reason))
+
+
+@app.post("/api/snapshots", dependencies=[Depends(auth)])
+def snapshot(req: Optional[Through] = None):
+    return dict(job_id=jobs.submit("snapshot", (req or Through()).model_dump()))
+
+
+@app.get("/api/snapshots", dependencies=[Depends(auth)])
+def snapshots():
+    return store.find("snapshots")
+
+
+@app.post("/api/datasets", dependencies=[Depends(auth)])
+def dataset(req: DatasetRequest):
+    return dict(job_id=jobs.submit("dataset", req.model_dump()))
+
+
+@app.get("/api/datasets", dependencies=[Depends(auth)])
+def datasets():
+    return store.find("datasets")
+
+
+@app.post("/api/experiments", dependencies=[Depends(auth)])
+def experiment(req: ExperimentRequest):
+    ds = store.get("datasets", req.dataset_id)
+    if ds is None:
+        raise HTTPException(404, "Dataset not found")
+    engine.validate_config(req.config, ds["frequency"])  # reject bad configs before queueing
+    return dict(job_id=jobs.submit("experiment", req.model_dump(), reason=req.reason))
+
+
+@app.get("/api/experiments", dependencies=[Depends(auth)])
+def experiments():
+    rows = store.find("experiments")
+    for r in rows:  # list view: keep it light
+        res = r.pop("result", None) or {}
+        r["summary"] = {k: res.get(k) for k in ("status", "selected", "baseline", "challenger", "gate")}
+    return rows
+
+
+@app.get("/api/experiments/{eid}", dependencies=[Depends(auth)])
+def experiment_detail(eid: str):
+    exp = store.get("experiments", eid)
+    if exp is None:
+        raise HTTPException(404, "Experiment not found")
+    return exp
+
+
+@app.post("/api/models", dependencies=[Depends(auth)])
+def train(req: TrainRequest):
+    return dict(job_id=jobs.submit("train", req.model_dump()))
+
+
+@app.get("/api/models", dependencies=[Depends(auth)])
+def models():
+    return store.find("models")
+
+
+@app.post("/api/models/{mid}/publish", dependencies=[Depends(auth)])
+def publish(mid: str, req: Reason):
+    model = lifecycle.publish(mid, req.reason)
+    maintenance.export_active_rankings()
+    return model
+
+
+@app.post("/api/models/rollback", dependencies=[Depends(auth)])
+def rollback(req: RollbackRequest):
+    model = lifecycle.rollback(req.frequency, req.reason)
+    maintenance.export_active_rankings()
+    return model
+
+
+@app.get("/api/predictions/active", dependencies=[Depends(auth)])
+def active():
+    return lifecycle.active_predictions()
+
+
+@app.get("/api/predictions", dependencies=[Depends(auth)])
+def predictions(model_id: Optional[str] = None):
+    return store.find("predictions", "model_id=?", (model_id,)) if model_id else store.find("predictions")
+
+
+@app.post("/api/forward", dependencies=[Depends(auth)])
+def forward(req: ForwardRequest):
+    return dict(job_id=jobs.submit("forward", req.model_dump()))
+
+
+@app.get("/api/forward", dependencies=[Depends(auth)])
+def forward_results():
+    return store.find("forward_results")
+
+
+@app.post("/api/pipeline", dependencies=[Depends(auth)])
+def pipeline(req: PipelineRequest):
+    return dict(job_id=jobs.submit("pipeline", dict(fill_data=req.fill_data, train=req.train, through=req.through,
+                                                    timeout_seconds=req.timeout_seconds),
+                                   reason=req.reason))
+
+
+@app.get("/api/auto", dependencies=[Depends(auth)])
+def get_auto():
+    return store.kv_get("auto", jobs.DEFAULT_AUTO)
+
+
+@app.put("/api/auto", dependencies=[Depends(auth)])
+def put_auto(req: AutoSettings):
+    store.kv_set("auto", req.model_dump())
+    return req.model_dump()
+
+
+@app.post("/api/maintenance/cleanup", dependencies=[Depends(auth)])
+def cleanup(req: CleanupRequest):
+    return maintenance.cleanup_data(keep=req.keep, keep_logs=req.keep_logs, dry_run=req.dry_run)
+
+
+@app.post("/api/audits/financial-repair", dependencies=[Depends(auth)])
+def financial_repair_audit():
+    path, rec = audit.generate_financial_repair_receipt()
+    return dict(receipt_path=str(path), audit_id=rec["audit_id"], statement_count=rec["statement_count"],
+                security_count=rec["security_count"], migration_sha256=rec["migration_sha256"],
+                statements_sha256=rec["statements_sha256"], empirical_evidence=rec["empirical_evidence"])
+
+
+@app.get("/api/jobs", dependencies=[Depends(auth)])
+def job_list():
+    return store.find("jobs", limit=100)
+
+
+@app.post("/api/jobs/{jid}/cancel", dependencies=[Depends(auth)])
+def cancel(jid: str):
+    job = job_view(store.get("jobs", jid))
+    if job["status"] not in ("QUEUED", "RUNNING"):
+        raise HTTPException(409, f"Job already {job['status']}")
+    store.kv_set(f"cancel:{jid}", True)
+    return dict(cancel_requested=True, status=job["status"])
+
+
+@app.get("/api/jobs/{jid}", dependencies=[Depends(auth)])
+def job(jid: str):
+    return job_view(store.get("jobs", jid))
+
+
+app.mount("/static", StaticFiles(directory=settings.WEB), name="static")
+
+
+@app.get("/")
+def index():
+    return FileResponse(settings.WEB / "index.html")

@@ -10,3 +10,14 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked --python 3.12
       - run: uv run --no-sync python -m unittest discover -s tests -v
+
+  local-ai-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --no-cache-dir -r local_ai_service/requirements.txt
+      - working-directory: local_ai_service
+        run: python -B -m unittest discover -s tests -t . -v

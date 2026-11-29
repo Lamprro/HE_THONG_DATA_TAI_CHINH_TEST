@@ -1,0 +1,135 @@
+"""Local registry (SQLite) for snapshots, datasets, experiments, models, predictions, forward results and jobs.
+
+Kept outside the business database on purpose: the lab only reads PostgreSQL.
+"""
+from contextlib import contextmanager
+import json
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+
+from . import settings
+
+_LOCK = threading.RLock()
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, kind TEXT, status TEXT, params TEXT, result TEXT,
+  error TEXT, trigger TEXT, reason TEXT, idempotency_key TEXT UNIQUE, created_at TEXT, started_at TEXT, finished_at TEXT);
+CREATE TABLE IF NOT EXISTS snapshots(id TEXT PRIMARY KEY, path TEXT, snapshot_time TEXT, manifest_sha256 TEXT,
+  readiness TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS datasets(id TEXT PRIMARY KEY, name TEXT, snapshot_id TEXT, frequency TEXT, financial INTEGER,
+  business_date TEXT, path TEXT, sha256 TEXT, summary TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS experiments(id TEXT PRIMARY KEY, dataset_id TEXT, config TEXT, config_sha256 TEXT,
+  status TEXT, result TEXT, path TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, experiment_id TEXT, dataset_id TEXT, method TEXT, frequency TEXT,
+  status TEXT, path TEXT, artifact TEXT, created_at TEXT, published_at TEXT, publish_reason TEXT);
+CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY, model_id TEXT, cutoff TEXT, target_end TEXT, timing TEXT,
+  issued_at TEXT, payload TEXT, sha256 TEXT);
+CREATE TABLE IF NOT EXISTS forward_results(id TEXT PRIMARY KEY, prediction_id TEXT, status TEXT, metrics TEXT,
+  observed_dataset_id TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+class Cancelled(RuntimeError):
+    """Raised when an operator cancels a queued or running job."""
+
+
+class JobTimeout(RuntimeError):
+    """Raised when a running job exceeds its configured deadline."""
+
+
+def check_interrupt(cancelled=None, deadline=None):
+    """Cooperative check for cancellation or job timeout."""
+    if cancelled and cancelled():
+        raise Cancelled("CANCELLED_BY_ADMIN")
+    if deadline is not None and time.monotonic() >= deadline:
+        raise JobTimeout("JOB_TIMEOUT_EXCEEDED")
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def new_id():
+    return uuid.uuid4().hex[:16]
+
+
+@contextmanager
+def _conn():
+    settings.DATA.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(settings.DATA / "lab.sqlite", timeout=30, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    try:
+        yield c
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def init():
+    with _LOCK, _conn() as c:
+        c.executescript(SCHEMA)
+
+
+def _decode(row):
+    if row is None:
+        return None
+    out = dict(row)
+    for k in ("params", "result", "readiness", "summary", "config", "artifact", "payload", "metrics"):
+        if out.get(k):
+            out[k] = json.loads(out[k])
+    return out
+
+
+def insert(table, **values):
+    values = {k: json.dumps(v, default=str) if isinstance(v, (dict, list)) else v for k, v in values.items()}
+    cols = ",".join(values)
+    with _LOCK, _conn() as c:
+        c.execute(f"INSERT INTO {table}({cols}) VALUES({','.join('?' * len(values))})", list(values.values()))
+    return values.get("id")
+
+
+def update(table, id_, **values):
+    values = {k: json.dumps(v, default=str) if isinstance(v, (dict, list)) else v for k, v in values.items()}
+    sets = ",".join(f"{k}=?" for k in values)
+    with _LOCK, _conn() as c:
+        c.execute(f"UPDATE {table} SET {sets} WHERE id=?", [*values.values(), id_])
+
+
+def delete(table, where, params=()):
+    with _LOCK, _conn() as c:
+        cur = c.execute(f"DELETE FROM {table} WHERE {where}", params)
+        return cur.rowcount
+
+
+def get(table, id_):
+    with _LOCK, _conn() as c:
+        return _decode(c.execute(f"SELECT * FROM {table} WHERE id=?", (id_,)).fetchone())
+
+
+def find(table, where="1=1", params=(), order="rowid DESC", limit=200):
+    with _LOCK, _conn() as c:
+        rows = c.execute(f"SELECT * FROM {table} WHERE {where} ORDER BY {order} LIMIT {int(limit)}", params).fetchall()
+        return [_decode(r) for r in rows]
+
+
+def kv_get(key, default=None):
+    with _LOCK, _conn() as c:
+        row = c.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+        return json.loads(row["value"]) if row else default
+
+
+def kv_set(key, value):
+    with _LOCK, _conn() as c:
+        c.execute("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                  (key, json.dumps(value)))
+
+
+def kv_delete(key):
+    with _LOCK, _conn() as c:
+        c.execute("DELETE FROM kv WHERE key=?", (key,))

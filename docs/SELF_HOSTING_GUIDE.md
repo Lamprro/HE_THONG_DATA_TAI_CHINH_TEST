@@ -237,11 +237,33 @@ pip install --no-index --find-links ./wheels vnstock==4.0.9 vnai==2.6.3
 
 ---
 
-## 7. Giai đoạn chuyển đổi tiếp theo (Tích hợp Local AI lên cùng máy host)
+## 7. Chạy thêm Local AI Pipeline (`local_ai_service`) trên cùng máy host
 
-Repo `HE_THONG_DATA_TAI_CHINH_TEST` hiện phục vụ lớp **Financial Data & News Proxy** (stateless, không kết nối database). Phần **Local AI train/predict** (`local_ai_service` trong thư mục `HE_THONG_DATA_TAI_CHINH_AI_LOCAL/local_ai_service`) hiện nằm riêng ngoài repository Git này.
+Code pipeline sạch của **Local AI** đã được đưa vào thư mục `local_ai_service/` của repo này (đã cấu hình `.gitignore` để loại trừ `.venv`, `data/`, `exports/`, `report/`, `.joblib`, `.pkl`, `.ipynb`, `service_token.txt`, `application-local.properties`).
 
-Khi chuyển dần Local AI lên cùng máy chủ:
-1. Nên chạy Local AI ở port riêng (hoặc gắn dưới prefix `/api/local-ai/*` sau khi dựng repo riêng hoặc gộp vào server riêng có thư mục lưu `.joblib`).
-2. Cấu hình thêm 1 base URL độc lập bên Java Backend cho Local AI để không ảnh hưởng luồng lấy dữ liệu hiện tại.
-3. Gỡ cấu hình kết nối DB ở phía Python để đảm bảo đúng nguyên tắc **chỉ Java query PostgreSQL và gửi dữ liệu sang Python xử lý**.
+### Cách A: Chạy đồng thời bằng Docker Compose (`--profile local-ai`)
+
+`local_ai_service/Dockerfile` cài sẵn **Python 3.12 + OpenJDK 21** để biên dịch/chạy các đặc trưng Java và mô hình `scikit-learn`. Thêm tùy chọn `LOCAL_AI_SERVICE_TOKEN` vào `.env` ở thư mục gốc rồi chạy:
+
+```bash
+docker compose --profile local-ai up -d --build
+curl -sS http://127.0.0.1:8765/api/health
+```
+
+*(Dữ liệu SQLite, dataset và model `.joblib` train mới sẽ được giữ bền vững trong Docker volume `local_ai_data`.)*
+
+### Cách B: Chạy trực tiếp bằng Python 3.12 (+ Java 21)
+
+```bash
+cd local_ai_service
+cp .env.example .env
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -B run.py --host 127.0.0.1 --port 8765
+```
+
+### Lưu ý khi chuyển đổi dần sang luồng "Java đẩy dữ liệu — Python không query DB"
+
+1. Tách riêng 2 cấu hình base URL bên Java Backend: cổng `8000` cho proxy/dữ liệu ngoài và cổng `8765` cho `local_ai_service`.
+2. Khi nâng cấp giai đoạn tiếp theo để bỏ hẳn `LOCAL_AI_DB_PROPERTIES`, giữ Python thuần nhận dataset tổng hợp từ Java, tự chia thời gian, trả JSON đánh giá cho Admin UI và mở thêm endpoint `POST /api/models/active/predict`.

@@ -24,5 +24,35 @@ services:
       retries: 3
       start_period: 15s
 
+  local-ai-service:
+    profiles: ["local-ai"]
+    build:
+      context: ./local_ai_service
+      dockerfile: Dockerfile
+    container_name: financial-local-ai
+    restart: unless-stopped
+    environment:
+      PORT: "8765"
+      LOCAL_AI_DATA_DIR: /app/data
+      LOCAL_AI_SERVICE_TOKEN: ${LOCAL_AI_SERVICE_TOKEN:-}
+      LOCAL_AI_BACKEND_URL: ${LOCAL_AI_BACKEND_URL:-http://127.0.0.1:8080}
+      LOCAL_AI_BACKEND_USERNAME: ${LOCAL_AI_BACKEND_USERNAME:-}
+      LOCAL_AI_BACKEND_PASSWORD: ${LOCAL_AI_BACKEND_PASSWORD:-}
+      LOCAL_AI_UNIVERSE_TARGET: ${LOCAL_AI_UNIVERSE_TARGET:-100}
+      LOCAL_AI_JOB_TIMEOUT_SECONDS: ${LOCAL_AI_JOB_TIMEOUT_SECONDS:-1800}
+    ports:
+      - "${LOCAL_AI_HOST_BIND:-127.0.0.1}:${LOCAL_AI_PORT:-8765}:8765"
+    volumes:
+      - local_ai_data:/app/data
+      - local_ai_exports:/app/exports
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 volumes:
   vnstock_runtime:
+  local_ai_data:
+  local_ai_exports:

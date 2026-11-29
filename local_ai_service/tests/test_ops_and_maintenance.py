@@ -1,0 +1,258 @@
+"""Operational tests (P1-1 & P1-2): scheduler_tick idempotency, no auto-publish, universal cancellation,
+job timeouts, AUTO notifications, retention cleanup protection, and forward evaluation statuses."""
+import importlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+import pandas as pd
+
+
+class OpsAndMaintenanceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self._prev_data = os.environ.get("LOCAL_AI_DATA_DIR")
+        self._prev_tok = os.environ.get("LOCAL_AI_SERVICE_TOKEN")
+        os.environ["LOCAL_AI_DATA_DIR"] = self.tmp
+        os.environ["LOCAL_AI_SERVICE_TOKEN"] = "ops-test-token-123"
+        from lab import api, data_pipeline, jobs, lifecycle, maintenance, settings, store
+        for mod in (settings, store, data_pipeline, lifecycle, maintenance, jobs, api):
+            importlib.reload(mod)
+        store.init()
+        self.settings = settings
+        self.store = store
+        self.data_pipeline = data_pipeline
+        self.lifecycle = lifecycle
+        self.maintenance = maintenance
+        self.jobs = jobs
+        self.api = api
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        for key, prev in (("LOCAL_AI_DATA_DIR", self._prev_data), ("LOCAL_AI_SERVICE_TOKEN", self._prev_tok)):
+            if prev is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = prev
+
+    def test_scheduler_tick_idempotency_and_no_auto_publish(self):
+        # Disabled by default
+        self.assertIsNone(self.jobs.scheduler_tick(date(2026, 12, 5)))
+        self.store.kv_set("auto", dict(enabled=True, fill_data=False, train=True, interval_minutes=60))
+        # Too early in the month (2026-12-01 < 2026-11-30 + 3 days)
+        self.assertIsNone(self.jobs.scheduler_tick(date(2026, 12, 1)))
+        self.assertIsNone(self.jobs.scheduler_tick(date(2026, 12, 2)))
+        # Eligible day -> queues exactly one AUTO pipeline job
+        jid1 = self.jobs.scheduler_tick(date(2026, 12, 3))
+        jid2 = self.jobs.scheduler_tick(date(2026, 12, 10))
+        self.assertIsNotNone(jid1)
+        self.assertEqual(jid1, jid2)
+        all_jobs = self.store.find("jobs")
+        self.assertEqual(len(all_jobs), 1)
+        self.assertEqual(all_jobs[0]["trigger"], "AUTO")
+        self.assertEqual(all_jobs[0]["kind"], "pipeline")
+        # Seed a dummy ACTIVE model and confirm AUTO job completion notification & no auto-publish
+        self.store.insert("models", id="active1", experiment_id="e0", dataset_id="d0", method="FACTOR_COMPOSITE",
+                          frequency="quarter", status="ACTIVE", path=str(Path(self.tmp) / "models" / "active1"),
+                          artifact={}, created_at=self.store.now(), published_at=self.store.now(), publish_reason="manual")
+        with mock.patch.dict(self.jobs.HANDLERS, {"pipeline": lambda p, j, log, c=None, d=None: dict(snapshot_id="s1", runs=[])}):
+            self.jobs.execute_job(jid1)
+        self.assertEqual(self.store.get("jobs", jid1)["status"], "SUCCEEDED")
+        self.assertEqual(self.store.get("models", "active1")["status"], "ACTIVE")
+        notices = self.jobs.auto_notifications(unread_only=True)
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0]["job_id"], jid1)
+        self.assertEqual(notices[0]["watermark"], "2026-11-30")
+
+    def test_cancel_queued_running_and_subprocess_and_timeout(self):
+        # 1. Cancel while QUEUED -> skipped with CANCELLED status
+        ran = dict(called=False)
+        jid_q = self.jobs.submit("readiness", {})
+        self.store.kv_set(f"cancel:{jid_q}", True)
+        with mock.patch.dict(self.jobs.HANDLERS, {"readiness": lambda *a: ran.update(called=True)}):
+            self.jobs.execute_job(jid_q)
+        self.assertFalse(ran["called"])
+        self.assertEqual(self.store.get("jobs", jid_q)["status"], "CANCELLED")
+
+        # 2. Cancel on terminal job via HTTP API returns 409
+        from fastapi.testclient import TestClient
+        client = TestClient(self.api.app)
+        headers = {"Authorization": "Bearer ops-test-token-123"}
+        resp = client.post(f"/api/jobs/{jid_q}/cancel", headers=headers)
+        self.assertEqual(resp.status_code, 409)
+
+        # 3. Subprocess cancellation terminates child cleanly
+        logf = Path(self.tmp) / "sub.log"
+        with self.assertRaises(self.store.Cancelled):
+            self.data_pipeline.run([sys.executable, "-c", "import time; time.sleep(10)"], logf,
+                                   cancelled=lambda: True)
+
+        # 4. Job timeout marks TIMED_OUT
+        jid_t = self.jobs.submit("snapshot", dict(timeout_seconds=10))
+        with mock.patch.object(self.jobs, "_deadline_for", return_value=time.monotonic() - 1):
+            with self.assertRaises(self.store.JobTimeout):
+                self.store.check_interrupt(None, time.monotonic() - 1)
+            self.jobs.execute_job(jid_t)
+        self.assertEqual(self.store.get("jobs", jid_t)["status"], "TIMED_OUT")
+
+    def test_notifications_api_ack(self):
+        from fastapi.testclient import TestClient
+        jid = self.jobs.submit("readiness", dict(watermark="2026-11-30"), trigger="AUTO", reason="auto test")
+        with mock.patch.dict(self.jobs.HANDLERS, {"readiness": lambda *a: dict(ok=True)}):
+            self.jobs.execute_job(jid)
+        client = TestClient(self.api.app)
+        headers = {"Authorization": "Bearer ops-test-token-123"}
+        with mock.patch("lab.backend.Backend.health", return_value={"status": "UP"}):
+            ov = client.get("/api/overview", headers=headers).json()
+        self.assertEqual(ov["unread_notifications"], 1)
+        ack = client.post("/api/notifications/ack", headers=headers)
+        self.assertEqual(ack.status_code, 200)
+        with mock.patch("lab.backend.Backend.health", return_value={"status": "UP"}):
+            ov2 = client.get("/api/overview", headers=headers).json()
+        self.assertEqual(ov2["unread_notifications"], 0)
+
+    def test_retention_cleanup_protects_active_rollback_and_forward(self):
+        base = Path(self.tmp)
+        for sid in ("s_old", "s_pub_prev", "s_active", "s_fw", "s_new"):
+            p = base / "snapshots" / sid
+            p.mkdir(parents=True)
+            (p / "data.csv").write_text("x" * 1000, encoding="utf-8")
+            self.store.insert("snapshots", id=sid, path=str(p), snapshot_time="2026-11-01",
+                              manifest_sha256="sha", readiness={}, created_at=self.store.now())
+
+        for did, sid in (("d_old", "s_old"), ("d_pub_prev", "s_pub_prev"), ("d_active", "s_active"),
+                         ("d_fw", "s_fw"), ("d_new", "s_new")):
+            p = base / "datasets" / did / "dataset.csv"
+            p.parent.mkdir(parents=True)
+            p.write_text("y" * 1000, encoding="utf-8")
+            self.store.insert("datasets", id=did, name=did, snapshot_id=sid, frequency="quarter", financial=0,
+                              business_date="2026-11-01", path=str(p), sha256="sha", summary={}, created_at=self.store.now())
+
+        for eid, did in (("e_old", "d_old"), ("e_pub_prev", "d_pub_prev"), ("e_active", "d_active"), ("e_new", "d_new")):
+            p = base / "experiments" / eid
+            p.mkdir(parents=True)
+            (p / "result.json").write_text("{}", encoding="utf-8")
+            self.store.insert("experiments", id=eid, dataset_id=did, config={}, config_sha256="sha",
+                              status="COMPLETE_RESEARCH", result={}, path=str(p), created_at=self.store.now())
+
+        for mid, eid, did, st, pub in (
+            ("m_old", "e_old", "d_old", "TRAINED", None),
+            ("m_pub_prev", "e_pub_prev", "d_pub_prev", "SUPERSEDED", "2026-11-01"),
+            ("m_active", "e_active", "d_active", "ACTIVE", "2026-11-02"),
+            ("m_new", "e_new", "d_new", "TRAINED", None),
+        ):
+            p = base / "models" / mid
+            p.mkdir(parents=True)
+            (p / "model.joblib").write_text("z" * 1000, encoding="utf-8")
+            self.store.insert("models", id=mid, experiment_id=eid, dataset_id=did, method="FACTOR_COMPOSITE",
+                              frequency="quarter", status=st, path=str(p), artifact={},
+                              created_at=self.store.now(), published_at=pub, publish_reason="r" if pub else None)
+
+        self.store.insert("predictions", id="p_active", model_id="m_active", cutoff="2026-09-30",
+                          target_end="2026-12-31", timing="PARTIAL", issued_at="2026-10-01", payload={}, sha256="sha")
+        self.store.insert("forward_results", id="fw1", prediction_id="p_active", status="REALIZED_RESEARCH",
+                          metrics={}, observed_dataset_id="d_fw", created_at=self.store.now())
+
+        for idx, jid in enumerate(("j1", "j2", "j3")):
+            self.store.insert("jobs", id=jid, kind="fill_data", status="SUCCEEDED", params={}, trigger="MANUAL",
+                              created_at=self.store.now())
+            (base / "jobs").mkdir(exist_ok=True)
+            (base / "fill").mkdir(exist_ok=True)
+            (base / "jobs" / f"{jid}.log").write_text("log" * 100, encoding="utf-8")
+            (base / "fill" / f"{jid}.json").write_text("[]", encoding="utf-8")
+
+        dry = self.maintenance.cleanup_data(keep=1, keep_logs=1, dry_run=True)
+        self.assertTrue(dry["dry_run"])
+        self.assertGreater(dry["reclaim_bytes"], 0)
+        self.assertTrue((base / "models" / "m_old").exists())
+
+        res = self.maintenance.cleanup_data(keep=1, keep_logs=1, dry_run=False)
+        self.assertFalse(res["dry_run"])
+        # Protected forever: m_active, m_pub_prev (rollback), d_fw (forward observed), plus newest 1 (m_new/s_new)
+        for keep_mid in ("m_active", "m_pub_prev", "m_new"):
+            self.assertIsNotNone(self.store.get("models", keep_mid))
+            self.assertTrue((base / "models" / keep_mid).exists())
+        self.assertIsNotNone(self.store.get("datasets", "d_fw"))
+        self.assertIsNotNone(self.store.get("snapshots", "s_fw"))
+        # Unprotected old items are gone
+        self.assertIsNone(self.store.get("models", "m_old"))
+        self.assertFalse((base / "models" / "m_old").exists())
+        self.assertIsNone(self.store.get("snapshots", "s_old"))
+        self.assertFalse((base / "snapshots" / "s_old").exists())
+        self.assertFalse((base / "jobs" / "j1.log").exists())
+        self.assertTrue((base / "jobs" / "j3.log").exists())
+
+    def test_forward_statuses_and_guards(self):
+        # Create frozen model & prediction with matured cutoff 2025-03-31 -> target_end 2025-06-30
+        tickers = [f"T{i:02d}" for i in range(10)]
+        import hashlib
+        uhash = hashlib.sha256("|".join(sorted(tickers)).encode()).hexdigest()
+        mpath = Path(self.tmp) / "models" / "m_fw"
+        mpath.mkdir(parents=True)
+        pd.DataFrame([dict(ticker=t, provider="VNDIRECT") for t in tickers]).to_csv(
+            mpath / "latest_features.csv", index=False
+        )
+        self.store.insert("models", id="m_fw", experiment_id="e1", dataset_id="d1", method="FACTOR_COMPOSITE",
+                          frequency="quarter", status="ACTIVE", path=str(mpath), artifact={}, created_at=self.store.now())
+        results = [dict(ticker=t, score=(i + 1) / 10.0, rank_percentile=(i + 1) / 10.0, bucket="MIDDLE")
+                   for i, t in enumerate(tickers)]
+        self.store.insert("predictions", id="pred_matured", model_id="m_fw", cutoff="2025-03-31",
+                          target_end="2025-06-30", timing="FULL_HORIZON_RESEARCH", issued_at="2025-04-01",
+                          payload=dict(cutoff="2025-03-31", target_end="2025-06-30", model="FACTOR_COMPOSITE",
+                                       universe_hash=uhash, universe_size=10, results=results),
+                          sha256="sha")
+        self.store.insert("predictions", id="pred_future", model_id="m_fw", cutoff="2027-03-31",
+                          target_end="2027-06-30", timing="FULL_HORIZON_RESEARCH", issued_at="2027-04-01",
+                          payload=dict(cutoff="2027-03-31", target_end="2027-06-30", model="FACTOR_COMPOSITE",
+                                       universe_hash=uhash, universe_size=10, results=results),
+                          sha256="sha")
+
+        # 1. Frequency mismatch rejected
+        ds_m = Path(self.tmp) / "ds_month.csv"
+        pd.DataFrame([dict(sample_id="x", cutoff="2025-03-31", target_end="2025-06-30",
+                           label_available_at="2025-06-30", ticker="T00", provider="VNDIRECT",
+                           universe_hash=uhash, label_relative=1, actual_return=0.1)]).to_csv(ds_m, index=False)
+        self.store.insert("datasets", id="ds_month", name="m", snapshot_id="s", frequency="month", financial=0,
+                          business_date="2026-11-01", path=str(ds_m), sha256=self.data_pipeline.sha(ds_m),
+                          summary={}, created_at=self.store.now())
+        with self.assertRaises(ValueError):
+            self.lifecycle.forward("pred_matured", "ds_month")
+
+        # 2. One-class realized cohort handled gracefully (REALIZED_ONE_CLASS, not roc_auc_score crash)
+        ds_one = Path(self.tmp) / "ds_one.csv"
+        pd.DataFrame([dict(sample_id=f"{t}:2025-03-31", cutoff="2025-03-31", target_end="2025-06-30",
+                           label_available_at="2025-06-30", ticker=t, provider="VNDIRECT",
+                           universe_hash=uhash, label_relative=1, actual_return=0.05)
+                      for t in tickers]).to_csv(ds_one, index=False)
+        self.store.insert("datasets", id="ds_one", name="q1", snapshot_id="s", frequency="quarter", financial=0,
+                          business_date="2026-11-01", path=str(ds_one), sha256=self.data_pipeline.sha(ds_one),
+                          summary={}, created_at=self.store.now())
+        self.assertEqual(self.lifecycle.forward("pred_matured", "ds_one")["status"], "REALIZED_ONE_CLASS")
+
+        # 3. Normal REALIZED_RESEARCH returns metrics
+        ds_ok = Path(self.tmp) / "ds_ok.csv"
+        pd.DataFrame([dict(sample_id=f"{t}:2025-03-31", cutoff="2025-03-31", target_end="2025-06-30",
+                           label_available_at="2025-06-30", ticker=t, provider="VNDIRECT",
+                           universe_hash=uhash, label_relative=1 if i >= 5 else 0, actual_return=(i - 4.5) * 0.02)
+                      for i, t in enumerate(tickers)]).to_csv(ds_ok, index=False)
+        self.store.insert("datasets", id="ds_ok", name="q_ok", snapshot_id="s", frequency="quarter", financial=0,
+                          business_date="2026-11-01", path=str(ds_ok), sha256=self.data_pipeline.sha(ds_ok),
+                          summary={}, created_at=self.store.now())
+        fw_ok = self.lifecycle.forward("pred_matured", "ds_ok")
+        self.assertEqual(fw_ok["status"], "REALIZED_RESEARCH")
+        self.assertGreater(fw_ok["metrics"]["rank_ic"], 0.9)
+        self.assertGreater(fw_ok["metrics"]["auc"], 0.9)
+
+        # 4. Future target_end stays PENDING_TARGET_MATURITY
+        self.assertEqual(self.lifecycle.forward("pred_future", "ds_ok")["status"], "PENDING_TARGET_MATURITY")
+
+
+if __name__ == "__main__":
+    unittest.main()
