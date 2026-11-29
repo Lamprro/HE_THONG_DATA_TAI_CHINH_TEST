@@ -1,33 +1,23 @@
-services:
-  financial-data-python:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        APP_BUILD_COMMIT: ${APP_BUILD_COMMIT:-self-hosted}
-    container_name: financial-data-python
-    restart: always
-    env_file:
-      - /home/mai-van-nam/app-config/.env.python
-    environment:
-      PORT: "8000"
-    ports:
-      - "${HOST_BIND:-127.0.0.1}:${PORT:-8000}:8000"
-    volumes:
-      - vnstock_runtime:/home/appuser
-    networks:
-      - shared_net
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
+name: Deploy Python Backend
 
-volumes:
-  vnstock_runtime:
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'frontend/**'
+      - 'docs/**'
+  workflow_dispatch:
 
-networks:
-  shared_net:
-    name: he_thong_data_tai_chinh_backend_test_default
-    external: true
+jobs:
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build and restart container
+        env:
+          APP_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          docker compose up -d --build
+          docker image prune -f
