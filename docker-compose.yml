@@ -1,3 +1,5 @@
+name: financial-data-python
+
 services:
   financial-data-python:
     build:
@@ -15,8 +17,6 @@ services:
       - "${HOST_BIND:-127.0.0.1}:${PORT:-8000}:8000"
     volumes:
       - vnstock_runtime:/home/appuser
-    networks:
-      - shared_net
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
       interval: 30s
@@ -26,8 +26,3 @@ services:
 
 volumes:
   vnstock_runtime:
-
-networks:
-  shared_net:
-    name: he_thong_data_tai_chinh_backend_test_default
-    external: true
