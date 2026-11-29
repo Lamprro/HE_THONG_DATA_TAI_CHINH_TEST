@@ -4,8 +4,6 @@ version = "0.7.4"
 requires-python = "==3.12.*"
 
 dependencies = [
-    "vnstock==4.0.9",
-    "vnai==2.6.3",
     "fastapi>=0.117,<1",
     "uvicorn[standard]>=0.30,<1",
     "pandas>=2.2,<3",
@@ -17,12 +15,3 @@ dependencies = [
 
 [tool.vercel]
 entrypoint = "app.main:app"
-
-[[tool.uv.index]]
-name = "vnstock-official"
-url = "https://vnstocks.com/api/simple"
-explicit = true
-
-[tool.uv.sources]
-vnstock = { index = "vnstock-official" }
-vnai = { index = "vnstock-official" }

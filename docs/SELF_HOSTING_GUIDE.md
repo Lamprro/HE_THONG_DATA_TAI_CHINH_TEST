@@ -225,6 +225,16 @@ curl -sS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/cafef/i
 
 Sau đó gọi API kiểm tra phía **Java Backend** (`GET /api/external-financial-data/capabilities`) để xác nhận Java kết nối tới server Python mới thành công. Khi mọi kiểm tra đạt chuẩn, bạn có thể vào Vercel Dashboard để **Pause / Delete deployment** hoặc gỡ domain Vercel an toàn.
 
+### Lưu ý về gói `vnstock==4.0.9` / `vnai==2.6.3` (tùy chọn)
+
+- Kho phân phối cũ `https://vnstocks.com/api/simple` đã ngừng hoạt động (`410 Gone`), đồng thời `vnstock==4.0.9` và `vnai==2.6.3` không còn trên PyPI hay `https://vnstocks.com/api/packages` (`404`).
+- `pyproject.toml`, `uv.lock` và `requirements.txt` mặc định giữ `vnstock` ở chế độ tùy chọn để Docker build, GitHub Actions và các provider đang vận hành chính (`vndirect`, `cafef`, `kbs`, `macro`, `disclosures`, `url-fetch`, `proxy`) chạy ổn định không bị lỗi cài đặt.
+- Nếu server riêng vẫn cần gọi các endpoint `/api/v1/vnstock/*` kiểu v4 cũ, bạn có thể sao chép bộ wheel đã lưu từ máy local vào thư mục `./wheels` trên server và cài bổ sung cục bộ (không commit wheel vào Git):
+
+```bash
+pip install --no-index --find-links ./wheels vnstock==4.0.9 vnai==2.6.3
+```
+
 ---
 
 ## 7. Giai đoạn chuyển đổi tiếp theo (Tích hợp Local AI lên cùng máy host)
