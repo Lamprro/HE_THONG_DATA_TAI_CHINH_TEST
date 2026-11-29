@@ -1,0 +1,26 @@
+services:
+  financial-data-python:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_BUILD_COMMIT: ${APP_BUILD_COMMIT:-self-hosted}
+    container_name: financial-data-python
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8000"
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:${PORT:-8000}:8000"
+    volumes:
+      - vnstock_runtime:/home/appuser
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  vnstock_runtime:

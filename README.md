@@ -179,6 +179,10 @@ Các endpoint cũ vẫn giữ nguyên để không phá code hiện tại, ví d
 
 Nhóm API này có thể chuẩn hóa/merge/transform data. Nếu caller cần **response y nguyên của API thứ ba**, dùng `/api/v1/proxy/...`.
 
+## Self-hosting trên máy chủ riêng (thay thế Vercel)
+
+Xem hướng dẫn chi tiết từng bước (Docker Compose, Python 3.12 + `systemd`, Reverse Proxy, cấu hình `PYTHON_SERVICE_TOKEN`, đổi URL ở Java Backend và checklist nghiệm thu trước khi tắt Vercel) tại [docs/SELF_HOSTING_GUIDE.md](docs/SELF_HOSTING_GUIDE.md).
+
 ## Local backend
 
 ```bash
