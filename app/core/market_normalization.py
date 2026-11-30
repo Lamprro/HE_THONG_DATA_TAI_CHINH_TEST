@@ -92,7 +92,7 @@ def _normalize_vnstock(
         reference_price=_scaled(_first(source, "reference_price"), Decimal("1")),
         ceiling_price=_scaled(_first(source, "ceiling_price"), Decimal("1")),
         floor_price=_scaled(_first(source, "floor_price"), Decimal("1")),
-        volume=_scaled(_first(source, "volume", "volume_accumulated"), Decimal("1")),
+        volume=_scaled(_first(source, "volume", "volume_accumulated", "total_volume"), Decimal("1")),
         trading_value=_scaled(_first(source, "trading_value", "total_value"), Decimal("1")),
         foreign_buy_volume=_scaled(_first(source, "foreign_buy_volume"), Decimal("1")),
         foreign_sell_volume=_scaled(_first(source, "foreign_sell_volume"), Decimal("1")),

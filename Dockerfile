@@ -13,9 +13,11 @@ RUN useradd --create-home --shell /bin/bash appuser \
     && mkdir -p /home/appuser/.config /home/appuser/.cache /home/appuser/.local/share \
     && chown -R appuser:appuser /home/appuser
 
-COPY requirements.txt .
+COPY requirements.txt requirements-vnstock.txt ./
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt -r requirements-vnstock.txt \
+    && pip check \
+    && python -c "from vnstock import Fundamental, Market, Reference; import vnstock_oapi"
 
 COPY --chown=appuser:appuser app ./app
 

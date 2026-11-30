@@ -186,17 +186,14 @@ Xem hướng dẫn chi tiết từng bước (Docker Compose, Python 3.12 + `sys
 ## Local backend
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-vnstock.txt
 uvicorn app.main:app --reload
 ```
 
-VnStock 4.0.9 is included in the deployment dependencies. Its official index is
-configured in both requirements.txt and pyproject.toml because the package is
-not available from the default PyPI index in the 2026-10-24 verification.
-`requirements-vnstock.txt` remains available for explicit installation.
-SDK availability does not imply provider credentials, full history, or verified units.
-The tested community financial responses contained four periods. Review quotas
-and metadata before using them in training; do not treat a parsed response as certified data.
+Docker installs VnStock SDK v6 using `requirements-vnstock.txt` from the official
+package index. The server needs Open API credentials for the SDK routes.
+The daily index route uses KBS by default and preserves index points.
+See [self-hosting configuration](docs/SELF_HOSTING_GUIDE.md) for the source settings.
 
 ## Financial source repair, 2026-10-24
 

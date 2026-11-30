@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+import re
 from time import perf_counter
 from typing import Literal
 
@@ -22,7 +23,6 @@ SUPPORTED_INDEX_CODES = {
     "VN30": {"name": "VN30-Index", "exchange": "HOSE"},
     "HNXINDEX": {"name": "HNX-Index", "exchange": "HNX"},
 }
-INDEX_SOURCE = "kbs"
 INDEX_INTERVAL = "1D"
 
 
@@ -44,14 +44,17 @@ def normalize_index_code(index_code: str) -> str:
 
 
 def provider_error(exc: Exception) -> HTTPException:
+    code = getattr(exc, "code", "")
+    code = code if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{2,79}", code) else None
+    unavailable = isinstance(exc, VnStockUnavailableError)
     return HTTPException(
-        status_code=503 if isinstance(exc, VnStockUnavailableError) else 502,
+        status_code=503 if unavailable or type(exc).__name__ in {"CredentialError", "LoginRequiredError", "OtpRequiredError"} else 502,
         detail={
             "message": "VnStock package is unavailable in this runtime"
-            if isinstance(exc, VnStockUnavailableError)
+            if unavailable
             else "VnStock/upstream provider could not return data",
             "provider": "vnstock",
-            "provider_error": str(exc),
+            "provider_error": code or type(exc).__name__,
         },
     )
 
@@ -115,6 +118,7 @@ def equity_ohlcv(
             started,
             start=start_date.isoformat(),
             end=end_date.isoformat(),
+            source=vnstock_provider.equity_source,
         )
     except HTTPException:
         raise
@@ -136,7 +140,7 @@ def equity_quote(symbol: str = Path(..., examples=["FPT"])) -> dict:
     started = perf_counter()
     try:
         df = vnstock_provider.equity_quote(ticker)
-        return response("equity_quote", ticker, df, started)
+        return response("equity_quote", ticker, df, started, source=vnstock_provider.equity_source)
     except Exception as exc:
         raise provider_error(exc) from exc
 
@@ -189,7 +193,6 @@ def index_ohlcv(
             start_date.isoformat(),
             end_date.isoformat(),
             INDEX_INTERVAL,
-            INDEX_SOURCE,
         )
         return response(
             "index_ohlcv",
@@ -198,7 +201,8 @@ def index_ohlcv(
             started,
             asset_type="index",
             interval=INDEX_INTERVAL,
-            source=INDEX_SOURCE,
+            source=vnstock_provider.index_source,
+            source_url=df.attrs.get("source_url"),
             start=start_date.isoformat(),
             end=end_date.isoformat(),
         )
@@ -224,7 +228,6 @@ def index_latest(index_code: str = Path(..., examples=["VNINDEX"])) -> dict:
             code,
             start_date.isoformat(),
             end_date.isoformat(),
-            INDEX_SOURCE,
         )
         return response(
             "index_latest_daily",
@@ -233,7 +236,8 @@ def index_latest(index_code: str = Path(..., examples=["VNINDEX"])) -> dict:
             started,
             asset_type="index",
             interval=INDEX_INTERVAL,
-            source=INDEX_SOURCE,
+            source=vnstock_provider.index_source,
+            source_url=df.attrs.get("source_url"),
         )
     except HTTPException:
         raise
@@ -250,14 +254,14 @@ def index_members(index_code: str = Path(..., examples=["VN30"])) -> dict:
     code = normalize_index_code(index_code)
     started = perf_counter()
     try:
-        df = vnstock_provider.index_members(code, INDEX_SOURCE)
+        df = vnstock_provider.index_members(code)
         return response(
             "index_members",
             code,
             df,
             started,
             asset_type="index",
-            source=INDEX_SOURCE,
+            source=vnstock_provider.members_source,
         )
     except HTTPException:
         raise
@@ -275,7 +279,7 @@ def company_info(symbol: str = Path(..., examples=["FPT"])) -> dict:
     started = perf_counter()
     try:
         df = vnstock_provider.company_info(ticker)
-        return response("company_info", ticker, df, started)
+        return response("company_info", ticker, df, started, source=vnstock_provider.equity_source)
     except Exception as exc:
         raise provider_error(exc) from exc
 
@@ -295,7 +299,7 @@ def financial_statement(
     started = perf_counter()
     try:
         df = vnstock_provider.financial_statement(ticker, statement, period)
-        return response(statement, ticker, df, started, period=period,
+        return response(statement, ticker, df, started, period=period, source=vnstock_provider.equity_source,
                         financial_metadata=financial_metadata(df, statement, "vnstock"))
     except Exception as exc:
         raise provider_error(exc) from exc
@@ -314,6 +318,6 @@ def financial_ratio(
     started = perf_counter()
     try:
         df = vnstock_provider.ratio(ticker, period)
-        return response("financial_ratio", ticker, df, started, period=period)
+        return response("financial_ratio", ticker, df, started, period=period, source=vnstock_provider.equity_source)
     except Exception as exc:
         raise provider_error(exc) from exc

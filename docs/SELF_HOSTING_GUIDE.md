@@ -225,15 +225,23 @@ curl -sS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/cafef/i
 
 Sau đó gọi API kiểm tra phía **Java Backend** (`GET /api/external-financial-data/capabilities`) để xác nhận Java kết nối tới server Python mới thành công. Khi mọi kiểm tra đạt chuẩn, bạn có thể vào Vercel Dashboard để **Pause / Delete deployment** hoặc gỡ domain Vercel an toàn.
 
-### Lưu ý về gói `vnstock==4.0.9` / `vnai==2.6.3` (tùy chọn)
+### VnStock SDK v6 trên Docker
 
-- Kho phân phối cũ `https://vnstocks.com/api/simple` đã ngừng hoạt động (`410 Gone`), đồng thời `vnstock==4.0.9` và `vnai==2.6.3` không còn trên PyPI hay `https://vnstocks.com/api/packages` (`404`).
-- `pyproject.toml`, `uv.lock` và `requirements.txt` mặc định giữ `vnstock` ở chế độ tùy chọn để Docker build, GitHub Actions và các provider đang vận hành chính (`vndirect`, `cafef`, `kbs`, `macro`, `disclosures`, `url-fetch`, `proxy`) chạy ổn định không bị lỗi cài đặt.
-- Nếu server riêng vẫn cần gọi các endpoint `/api/v1/vnstock/*` kiểu v4 cũ, bạn có thể sao chép bộ wheel đã lưu từ máy local vào thư mục `./wheels` trên server và cài bổ sung cục bộ (không commit wheel vào Git):
+Docker cài `vnstock` và `vnstock-oapi` từ `requirements-vnstock.txt`. Nếu chạy Python trực tiếp ngoài Docker, dùng `pip install -r requirements.txt -r requirements-vnstock.txt`.
 
-```bash
-pip install --no-index --find-links ./wheels vnstock==4.0.9 vnai==2.6.3
+Khai báo khóa Open API trong `/home/mai-van-nam/app-config/.env.python` theo nguồn cần dùng:
+
+```dotenv
+VNSTOCK_INDEX_SOURCE=kbs
+FHSC_API_KEY=
+SSI_API_KEY=
+SSI_API_SECRET=
 ```
+
+- Mặc định, nến ngày VNINDEX, VN30 và HNXINDEX tiếp tục dùng KBS trực tiếp, không yêu cầu key. Đặt `VNSTOCK_INDEX_SOURCE=fhsc` hoặc `ssi` và khai báo khóa tương ứng để lấy nến qua SDK.
+- Adapter dùng FHSC cho giá cổ phiếu, hồ sơ và báo cáo tài chính. Tuyến thành phần chỉ số dùng SSI. Khóa tài khoản `VNSTOCK_API_KEY` phục vụ bộ chỉ tiêu theo quyền và tách biệt với các khóa nguồn.
+- SDK v6 đã bỏ tuyến tin theo doanh nghiệp. Route cũ trả 501 có mã `VNSTOCK_COMPANY_NEWS_REMOVED`. Gói sponsor `vnstock_news` là tích hợp riêng.
+- Kiểm tra ngày 30/11/2026: 74 bài kiểm thử Python đạt, kho chính thức trả cả hai gói tương thích Linux x86-64/Python 3.12, và API VNINDEX thử với KBS thật trả hai phiên 26–27/11. Các tuyến SSI và FHSC báo thiếu khóa trong môi trường thử nên chưa xác nhận dữ liệu upstream của hai nguồn đó.
 
 ---
 

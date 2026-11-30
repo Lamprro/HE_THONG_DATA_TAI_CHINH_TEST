@@ -1,11 +1,4 @@
-# Optional provider dependency for /api/v1/vnstock/* endpoints.
-#
-# Upstream change notice (checked 2026-11-29):
-# - https://vnstocks.com/api/simple now returns 410 Gone.
-# - vnstock==4.0.9 and vnai==2.6.3 are no longer published publicly (404 on PyPI & vnstocks.com/api/packages).
-# - https://vnstocks.com/api/packages now distributes vnstock>=5/6 (different OpenAPI/Rust API).
-#
-# Base runtime keeps vnstock optional so CI, Docker, and active providers
-# (vndirect, cafef, kbs, macro, disclosures, url-fetch, proxy) build cleanly.
-# For legacy /api/v1/vnstock/* on a self-hosted server, install from backed-up local wheels:
-#   pip install --no-index --find-links ./wheels vnstock==4.0.9 vnai==2.6.3
+# Docker installs this file together with requirements.txt.
+--extra-index-url https://vnstocks.com/api/packages
+vnstock==6.0.2
+vnstock-oapi==0.1.3

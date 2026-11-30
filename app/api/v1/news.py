@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Path, Query
 
 from app.core.serialization import dataframe_to_records, utc_now_iso
 from app.providers.vnstock_news_provider import vnstock_news_provider
-from app.providers.vnstock_provider import VnStockUnavailableError, vnstock_provider
+from app.providers.vnstock_provider import VnStockUnavailableError, VnStockUnsupportedError, vnstock_provider
 
 router = APIRouter()
 
@@ -131,8 +131,8 @@ def historical_news(
     tags=["vnstock-news-community"],
     summary="Get company-tagged news using public VnStock",
     description=(
-        "Immediate test endpoint that uses the currently installed community VnStock Reference.company(symbol).news() API. "
-        "This is company-tagged news and is distinct from the sponsor vnstock_news multi-publication crawler."
+        "Legacy company-news route. VnStock SDK v6 has removed this operation. "
+        "The separately licensed vnstock_news crawler does not implement this route."
     ),
 )
 def company_news(
@@ -156,6 +156,8 @@ def company_news(
             "count": len(data),
             "data": data,
         }
+    except VnStockUnsupportedError as exc:
+        raise HTTPException(501, detail={"code": "VNSTOCK_COMPANY_NEWS_REMOVED", "message": str(exc)}) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=503 if isinstance(exc, VnStockUnavailableError) else 502,
