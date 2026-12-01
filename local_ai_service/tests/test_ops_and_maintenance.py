@@ -42,6 +42,42 @@ class OpsAndMaintenanceTests(unittest.TestCase):
             else:
                 os.environ[key] = prev
 
+    def test_admin_backup_restore_and_model_history(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(self.api.app)
+        mid = self.store.new_id()
+        path = Path(self.tmp) / "models" / mid
+        path.mkdir(parents=True)
+        for name in ("model.joblib", "latest_features.csv", "issued.json"):
+            (path / name).write_bytes(name.encode())
+        artifact = dict(model_sha256=self.data_pipeline.sha(path / "model.joblib"),
+                        input_sha256=self.data_pipeline.sha(path / "latest_features.csv"))
+        (path / "artifact.json").write_text(json.dumps(artifact))
+        self.store.insert("models", id=mid, path=str(path), method="baseline", status="TRAINED",
+                          frequency="month", artifact=artifact)
+        self.store.insert("predictions", id=self.store.new_id(), model_id=mid,
+                          sha256=self.data_pipeline.sha(path / "issued.json"), payload={})
+        url = "/api/models/" + mid
+        reason = dict(reason="Review model", actor="operator")
+        headers = {"Authorization": "Bearer ops-test-token-123"}
+        def act(action):
+            return client.post(url + "/" + action, headers=headers, json=reason)
+        self.assertEqual(client.post(url + "/backup", json=reason).status_code, 401)
+        self.assertEqual(act("backup").status_code, 200)
+        self.assertIn(mid, self.maintenance._protected_graph()["prot_models"])
+        (path / "model.joblib").write_bytes(b"damaged")
+        self.assertEqual(act("restore").status_code, 200)
+        self.assertEqual((path / "model.joblib").read_bytes(), b"model.joblib")
+        self.assertEqual(self.store.get("models", mid)["status"], "TRAINED")
+        with mock.patch.object(self.maintenance, "export_active_rankings"):
+            self.assertEqual(act("publish").status_code, 200)
+            self.assertEqual(act("restore").status_code, 400)
+            self.assertEqual(act("disable").status_code, 200)
+            self.assertEqual(act("publish").status_code, 200)
+        events = client.get(url + "/details", headers=headers).json()["events"]
+        self.assertEqual([e["action"] for e in events], ["PUBLISH","DISABLE","PUBLISH","RESTORE","BACKUP"])
+        self.assertTrue(all(e["actor"] == "operator" for e in events))
+
     def test_canonical_builds_coalesce_and_survive_repeated_polls(self):
         self.store.kv_set("auto", dict(enabled=True, mode="canonical"))
         receipt = {"batches": 2, "latest": date(2026, 12, 1)}

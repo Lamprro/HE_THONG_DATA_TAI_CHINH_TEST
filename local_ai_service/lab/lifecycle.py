@@ -132,26 +132,29 @@ def verify_model(model):
         raise RuntimeError("MODEL_INTEGRITY")
 
 
-def publish(model_id, reason):
+@store.serialized
+def publish(model_id, reason, actor="local-admin", previous_status="SUPERSEDED"):
     model = store.get("models", model_id)
-    if model is None or model["status"] not in ("TRAINED", "SUPERSEDED", "ROLLED_BACK"):
+    if model is None:
         raise ValueError("MODEL_NOT_PUBLISHABLE")
     if not reason or len(reason.strip()) < 5:
         raise ValueError("REASON_REQUIRED")
     verify_model(model)
-    for active in store.find("models", "status='ACTIVE' AND frequency=?", (model["frequency"],)):
-        store.update("models", active["id"], status="SUPERSEDED")
-    store.update("models", model_id, status="ACTIVE", published_at=store.now(), publish_reason=reason.strip())
+    if not store.find("predictions", "model_id=?", (model_id,), limit=1):
+        raise ValueError("MODEL_HAS_NO_PREDICTION")
+    store.switch_model(model_id, True, reason.strip(), actor, previous_status)
     return store.get("models", model_id)
 
 
-def rollback(frequency, reason):
+@store.serialized
+def rollback(frequency, reason, actor="local-admin"):
     history = store.find("models", "frequency=? AND published_at IS NOT NULL", (frequency,), order="published_at DESC")
     if len(history) < 2:
         raise ValueError("NOTHING_TO_ROLL_BACK")
     current, previous = history[0], history[1]
-    store.update("models", current["id"], status="ROLLED_BACK")
-    return publish(previous["id"], "Rollback: " + reason)
+    if current["status"] != "ACTIVE":
+        raise ValueError("NO_ACTIVE_MODEL")
+    return publish(previous["id"], reason, actor, previous_status="ROLLED_BACK")
 
 
 def active_predictions(frequency=None):

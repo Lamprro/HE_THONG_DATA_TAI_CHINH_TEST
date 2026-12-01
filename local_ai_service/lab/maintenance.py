@@ -2,6 +2,8 @@
 import csv
 import json
 import shutil
+import tempfile
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -26,7 +28,7 @@ def _protected_graph():
     preds = store.find("predictions", order="rowid DESC", limit=10000)
     forwards = store.find("forward_results", order="rowid DESC", limit=10000)
 
-    prot_models = {m["id"] for m in models if m["status"] == "ACTIVE" or m.get("published_at")}
+    prot_models = {m["id"] for m in models if m["status"] == "ACTIVE" or m.get("published_at") or backup_path(m["id"]).is_file()}
     prot_preds = {f["prediction_id"] for f in forwards} | {p["id"] for p in preds if p["model_id"] in prot_models}
     for p in preds:
         if p["id"] in prot_preds:
@@ -56,6 +58,7 @@ def _keep_newest_grouped(rows, key_fn, keep):
     return kept
 
 
+@store.serialized
 def cleanup_data(keep=None, keep_logs=None, dry_run=True):
     """Prune old unreferenced snapshots/datasets/experiments/models and old job logs/fill receipts."""
     keep = settings.RETENTION_KEEP_RELEASES if keep is None else max(0, int(keep))
@@ -132,6 +135,7 @@ def cleanup_data(keep=None, keep_logs=None, dry_run=True):
     )
 
 
+@store.serialized
 def export_active_rankings(out_dir=None, include_latest_mirror=True):
     """Export ACTIVE rankings to exports/<date>/ and optionally exports/latest/ as CSV + JSON."""
     stamp = datetime.now().strftime("%Y-%m-%d")
@@ -182,4 +186,62 @@ def export_active_rankings(out_dir=None, include_latest_mirror=True):
         (target / "public_active_rankings.json").write_text(
             json.dumps(feed, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        if target == base / "latest":
+            current = {Path(entry["file"]).stem for entry in summary}
+            for old in target.glob("ranking_*"):
+                if old.is_file() and old.suffix in {".csv", ".json"} and old.stem not in current:
+                    old.unlink()
     return out, summary, feed
+
+
+MODEL_FILES = ("model.joblib", "latest_features.csv", "artifact.json", "issued.json")
+
+
+def backup_path(mid):
+    return settings.exports_dir() / "model-backups" / (mid + ".zip")
+
+
+@store.serialized
+def manage_backup(mid, restore, reason, actor):
+    model = store.get("models", mid)
+    if not model:
+        raise ValueError("UNKNOWN_MODEL")
+    archive = backup_path(model["id"])
+    folder = Path(model["path"])
+    pred = store.find("predictions", "model_id=?", (mid,), limit=1)
+    if not pred:
+        raise ValueError("MODEL_HAS_NO_PREDICTION")
+
+    def verify(folder_to_check):
+        lifecycle.verify_model(dict(model, path=str(folder_to_check)))
+        artifact = json.loads((folder_to_check / "artifact.json").read_text(encoding="utf-8"))
+        if artifact != model["artifact"] or lifecycle.sha(folder_to_check / "issued.json") != pred[0]["sha256"]:
+            raise ValueError("BACKUP_INTEGRITY")
+
+    if restore:
+        if model["status"] == "ACTIVE" or not archive.is_file():
+            raise ValueError("RESTORE_REQUIRES_INACTIVE_MODEL_AND_BACKUP")
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            staged = Path(temp)
+            with zipfile.ZipFile(archive) as src:
+                for name in MODEL_FILES:
+                    with src.open(name) as data, (staged / name).open("wb") as dest:
+                        shutil.copyfileobj(data, dest)
+            verify(staged)
+            for name in MODEL_FILES:
+                (staged / name).replace(folder / name)
+    else:
+        verify(folder)
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=archive.parent) as temp:
+            staged = Path(temp) / "model.zip"
+            with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as dest:
+                for name in MODEL_FILES:
+                    dest.write(folder / name, name)
+                dest.writestr("model.json", json.dumps(model, ensure_ascii=False))
+                dest.writestr("prediction.json", json.dumps(pred[0], ensure_ascii=False))
+            staged.replace(archive)
+    with store._conn() as conn:
+        store.record_action(conn, mid, "RESTORE" if restore else "BACKUP", reason, actor)
+    return {"model_id": mid, "backed_up": True}
