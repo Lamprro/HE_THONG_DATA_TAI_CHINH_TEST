@@ -59,13 +59,20 @@ def catalog():
 
 def report(version, task):
     package = package_path(version)
-    if task not in read(package / "registry.json")["models"]:
+    models = read(package / "registry.json")["models"]
+    if task not in models:
         raise ValueError("UNKNOWN_SUITE_TASK")
     folder = package / "models" / task
     evidence = (VENDOR / "evidence" if version == BUNDLED else package.parent / "models") / task / "training"
     with (evidence / "fit_maturity_audit.csv").open(encoding="utf-8") as stream:
         folds = list(csv.DictReader(stream))
-    return dict(summary=read(folder / "summary.json"), contract=read(folder / "feature_contract.json"),
+    # Batch inference requires a feature row in every engine at this frozen origin.
+    coverage = []
+    for model in models:
+        with (package / "models" / model / "latest_features.csv").open(encoding="utf-8-sig", newline="") as stream:
+            coverage.append({row["ticker"] for row in csv.DictReader(stream) if row["ticker"]})
+    return dict(eligible_tickers=sorted(set.intersection(*coverage)),
+                summary=read(folder / "summary.json"), contract=read(folder / "feature_contract.json"),
                 plan=read(evidence / "plan.json"), selection_time=read(evidence / "selection_time_audit.json"),
                 folds=folds)
 

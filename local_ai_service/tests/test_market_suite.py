@@ -17,4 +17,7 @@ class MarketSuiteTests(unittest.TestCase):
         for task, output in models.items():
             artifact = root / "models" / task / "training/selected.pkl"
             self.assertEqual(output["model_sha256"], hashlib.sha256(artifact.read_bytes()).hexdigest())
-            self.assertTrue(market.report(market.BUNDLED, task)["folds"])
+            report = market.report(market.BUNDLED, task)
+            self.assertTrue(report["folds"])
+            self.assertIn("FPT", report["eligible_tickers"])
+            self.assertEqual(sorted(set(report["eligible_tickers"])), report["eligible_tickers"])
