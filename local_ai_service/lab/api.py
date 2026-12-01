@@ -88,6 +88,7 @@ class PipelineRequest(Reason):
 
 
 class AutoSettings(BaseModel):
+    mode: Literal["monthly", "canonical"] = "monthly"
     enabled: bool
     fill_data: bool = False
     train: bool = True
@@ -263,6 +264,7 @@ def get_auto():
 @app.put("/api/auto", dependencies=[Depends(auth)])
 def put_auto(req: AutoSettings):
     store.kv_set("auto", req.model_dump())
+    jobs.schedule_changed.set()
     return req.model_dump()
 
 

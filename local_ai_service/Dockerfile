@@ -16,6 +16,7 @@ RUN useradd --create-home --shell /bin/bash appuser \
     && mkdir -p /app/data /app/exports \
     && chown -R appuser:appuser /app
 
+COPY db.properties .
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt

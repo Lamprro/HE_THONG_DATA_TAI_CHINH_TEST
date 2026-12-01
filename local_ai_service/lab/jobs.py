@@ -3,6 +3,8 @@
 Auto mode never publishes: it can fill data, snapshot, build datasets, run the locked experiments and train;
 an admin reviews the results and publishes.
 """
+import logging
+import os
 import queue
 import threading
 import time
@@ -10,7 +12,7 @@ import traceback
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import backend, data_pipeline, lifecycle, readiness, settings, store
+from . import db, backend, data_pipeline, lifecycle, readiness, settings, store
 
 DEFAULT_PIPELINE = [
     dict(name="V1-quarter", frequency="quarter", financial=False,
@@ -20,7 +22,10 @@ DEFAULT_PIPELINE = [
     dict(name="V3-month-financial", frequency="month", financial=True,
          config=dict(feature_set="market_financial_rank", split=dict(strategy="walk_forward"))),
 ]
-DEFAULT_AUTO = dict(enabled=False, fill_data=False, interval_minutes=360, train=True)
+_canonical_auto = os.getenv("LOCAL_AI_AUTO_CANONICAL", "").lower() == "true"
+DEFAULT_AUTO = dict(enabled=_canonical_auto, mode="canonical" if _canonical_auto else "monthly",
+                    fill_data=False, interval_minutes=5 if _canonical_auto else 360, train=True)
+schedule_changed = threading.Event()
 AUTO_NOTIFICATIONS_KEY = "auto_notifications"
 
 _queue = queue.Queue()
@@ -248,6 +253,24 @@ def scheduler_tick(today=None):
     auto = store.kv_get("auto", DEFAULT_AUTO)
     if not auto.get("enabled"):
         return None
+    if auto.get("mode") == "canonical":
+        if store.find("jobs", "kind='pipeline' AND status IN ('QUEUED','RUNNING')", limit=1):
+            return None
+        # Each committed build is one batch. Count also catches late commits with an older timestamp.
+        batch = db.query("""
+            SELECT count(*) AS batches, max(r.finished_at) AS latest
+            FROM ingestion_runs r
+            JOIN data_versions v ON r.metadata->>'sourceVersionId' = cast(v.id as text)
+            WHERE r.status = 'SUCCESS' AND r.finished_at IS NOT NULL
+              AND (r.inserted_count > 0 OR r.updated_count > 0)
+              AND v.data_domain IN ('MARKET_PRICE','MARKET_INDEX','FINANCIAL_STATEMENT')
+            """)[0]
+        if not batch["batches"]:
+            return None
+        watermark = f"{batch['batches']}:{batch['latest'].isoformat()}"
+        return submit("pipeline", dict(fill_data=False, train=True, watermark=watermark),
+                      reason="Canonical data updated", trigger="AUTO",
+                      idempotency_key=f"canonical:{watermark}")
     today = today or datetime.now(ZoneInfo(settings.TIMEZONE)).date()
     watermark = last_month_end(today)
     if today < watermark + timedelta(days=3):  # let the month-end sessions arrive first
@@ -263,9 +286,10 @@ def _scheduler():
         try:
             scheduler_tick()
         except Exception:
-            pass
+            logging.exception("Local AI scheduler failed")
         auto = store.kv_get("auto", DEFAULT_AUTO)
-        time.sleep(max(5, int(auto.get("interval_minutes", 360))) * 60)
+        schedule_changed.wait(max(5, int(auto.get("interval_minutes", 360))) * 60)
+        schedule_changed.clear()
 
 
 def start():

@@ -8,7 +8,7 @@ SERVICE = Path(__file__).resolve().parents[1]
 VENDOR = SERVICE / "vendor"
 WEB = SERVICE / "web"
 DATA = Path(os.environ.get("LOCAL_AI_DATA_DIR") or SERVICE / "data")
-WORKSPACE = SERVICE.parents[1]  # D:/HeThong_PhanTichTaiChinh
+WORKSPACE = SERVICE.parent.parent  # D:/HeThong_PhanTichTaiChinh
 
 # Read-only DB access: spring.datasource.* from the main backend properties file.
 DB_PROPERTIES = Path(os.environ.get("LOCAL_AI_DB_PROPERTIES")

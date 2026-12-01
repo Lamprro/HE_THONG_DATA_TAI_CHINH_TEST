@@ -29,17 +29,25 @@ services:
     build:
       context: ./local_ai_service
       dockerfile: Dockerfile
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     container_name: financial-local-ai
     restart: unless-stopped
     environment:
       PORT: "8765"
       LOCAL_AI_DATA_DIR: /app/data
-      LOCAL_AI_SERVICE_TOKEN: ${LOCAL_AI_SERVICE_TOKEN:-}
-      LOCAL_AI_BACKEND_URL: ${LOCAL_AI_BACKEND_URL:-http://127.0.0.1:8080}
-      LOCAL_AI_BACKEND_USERNAME: ${LOCAL_AI_BACKEND_USERNAME:-}
-      LOCAL_AI_BACKEND_PASSWORD: ${LOCAL_AI_BACKEND_PASSWORD:-}
+      LOCAL_AI_SERVICE_TOKEN: ${LOCAL_AI_SERVICE_TOKEN:?Set Local AI service token}
+      LOCAL_AI_DB_PROPERTIES: /app/db.properties
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?Set PostgreSQL JDBC URL}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?Set PostgreSQL user}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?Set PostgreSQL password}
+      LOCAL_AI_AUTO_CANONICAL: "true"
+      LOCAL_AI_BACKEND_URL: ${LOCAL_AI_BACKEND_URL:-http://springboot-app:8080}
+      LOCAL_AI_EXPORTS_DIR: /app/exports
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
       LOCAL_AI_UNIVERSE_TARGET: ${LOCAL_AI_UNIVERSE_TARGET:-100}
-      LOCAL_AI_JOB_TIMEOUT_SECONDS: ${LOCAL_AI_JOB_TIMEOUT_SECONDS:-1800}
+      LOCAL_AI_JOB_TIMEOUT_SECONDS: ${LOCAL_AI_JOB_TIMEOUT_SECONDS:-7200}
     ports:
       - "${LOCAL_AI_HOST_BIND:-127.0.0.1}:${LOCAL_AI_PORT:-8765}:8765"
     volumes:

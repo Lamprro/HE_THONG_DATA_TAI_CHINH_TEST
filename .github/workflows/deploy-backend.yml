@@ -19,5 +19,16 @@ jobs:
         env:
           APP_BUILD_COMMIT: ${{ github.sha }}
         run: |
-          docker compose up -d --build
+          set -eu
+          config=/home/mai-van-nam/app-config
+          token_file="$config/.env.local-ai"
+          if [ ! -s "$token_file" ]; then
+            umask 077
+            tmp=$(mktemp "$config/.local-ai-token.XXXXXX")
+            printf 'LOCAL_AI_SERVICE_TOKEN=%s\n' "$(openssl rand -hex 32)" > "$tmp"
+            ln "$tmp" "$token_file" || test -s "$token_file"
+            rm -f "$tmp"
+          fi
+          docker compose --env-file "$config/.env" --env-file "$token_file" --profile local-ai up -d --build --wait --wait-timeout 180
+          docker exec financial-local-ai python -c "from lab.db import query; assert query('select 1 as ok')[0]['ok'] == 1"
           docker image prune -f

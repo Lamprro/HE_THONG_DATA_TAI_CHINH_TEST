@@ -42,6 +42,19 @@ class OpsAndMaintenanceTests(unittest.TestCase):
             else:
                 os.environ[key] = prev
 
+    def test_canonical_builds_coalesce_and_survive_repeated_polls(self):
+        self.store.kv_set("auto", dict(enabled=True, mode="canonical"))
+        receipt = {"batches": 2, "latest": date(2026, 12, 1)}
+        with mock.patch.object(self.jobs.db, "query", return_value=[receipt]):
+            first = self.jobs.scheduler_tick()
+            self.assertIsNone(self.jobs.scheduler_tick())
+            self.store.update("jobs", first, status="SUCCEEDED")
+            self.assertEqual(first, self.jobs.scheduler_tick())
+            receipt["batches"] += 1
+            self.assertNotEqual(first, self.jobs.scheduler_tick())
+        self.assertEqual(len(self.store.find("jobs")), 2)
+        self.assertFalse(self.store.find("models"))
+
     def test_scheduler_tick_idempotency_and_no_auto_publish(self):
         # Disabled by default
         self.assertIsNone(self.jobs.scheduler_tick(date(2026, 12, 5)))
