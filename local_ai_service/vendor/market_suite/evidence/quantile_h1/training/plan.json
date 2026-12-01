@@ -1,0 +1,241 @@
+{
+  "configs": [
+    {
+      "id": "HIST_ALL",
+      "family": "HIST",
+      "baseline": true
+    },
+    {
+      "id": "HIST_W20",
+      "family": "HIST",
+      "window": 20,
+      "baseline": true
+    },
+    {
+      "id": "PREV_SHRUNK_Q",
+      "family": "SHRUNK_Q",
+      "weight": 0.25
+    },
+    {
+      "id": "KERNEL_MARKET_B0.5",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "volatility_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 0.5,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_MARKET_B1",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "volatility_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 1,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_RISK_ONLY",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "volatility_1q"
+      ],
+      "bandwidth": 1.0,
+      "weight": 0.5
+    },
+    {
+      "id": "STATE_QUANTILE",
+      "family": "STATE",
+      "prior_n": 80
+    },
+    {
+      "id": "QR_STOCK_MARKET",
+      "family": "QR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.01,
+      "scaled": true,
+      "window": 20
+    },
+    {
+      "id": "QR_THIN_Q_A0.03",
+      "family": "QR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "alpha": 0.03,
+      "window": 20,
+      "scaled": true,
+      "quarter_weight": true
+    },
+    {
+      "id": "QR_THIN_Q_A0.1",
+      "family": "QR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "alpha": 0.1,
+      "window": 20,
+      "scaled": true,
+      "quarter_weight": true
+    }
+  ],
+  "development_start": "2020-01-01",
+  "development_end": "2024-12-31",
+  "fit_as_of": "2026-09-30",
+  "knowledge_rule": "Training and OOF threshold labels strictly end before each cutoff; no random split",
+  "gates": "Direction BA gain >=2pp and recalls >=50%; other equal-quarter loss gain >=2%; wins >=50%; quantile coverage70-90% and nonconstant >=80%quarters",
+  "historical_exposure": "ALL historical periods already explored; retrospective is NOT an untouched test",
+  "release_policy": "No automatic promotion or LLM routing; development selection is research only",
+  "variants": [
+    {
+      "id": "HIST_ALL",
+      "family": "HIST",
+      "baseline": true
+    },
+    {
+      "id": "HIST_W20",
+      "family": "HIST",
+      "window": 20,
+      "baseline": true
+    },
+    {
+      "id": "PREV_SHRUNK_Q",
+      "family": "SHRUNK_Q",
+      "weight": 0.25
+    },
+    {
+      "id": "KERNEL_MARKET_B0.5",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "volatility_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 0.5,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_MARKET_B1",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "volatility_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 1,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_RISK_ONLY",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "volatility_1q"
+      ],
+      "bandwidth": 1.0,
+      "weight": 0.5
+    },
+    {
+      "id": "STATE_QUANTILE",
+      "family": "STATE",
+      "prior_n": 80
+    },
+    {
+      "id": "QR_STOCK_MARKET",
+      "family": "QR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.01,
+      "scaled": true,
+      "window": 20
+    },
+    {
+      "id": "QR_THIN_Q_A0.03",
+      "family": "QR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "alpha": 0.03,
+      "window": 20,
+      "scaled": true,
+      "quarter_weight": true
+    },
+    {
+      "id": "QR_THIN_Q_A0.1",
+      "family": "QR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "alpha": 0.1,
+      "window": 20,
+      "scaled": true,
+      "quarter_weight": true
+    }
+  ],
+  "first_retrospective_origin": "2024-12-31",
+  "selection_label_end_exclusive": "2024-12-31",
+  "started_at": "2026-10-22T17:52:03.108500+00:00",
+  "dataset_sha256": "f22a3bd5ae4ab44374a3aadd21c2954152ad4550939baf34a10a269c563b8bb2",
+  "contract_sha256": "12f752bb735cb000fba034e02d3073043de49e06871b70f46e47cdaaa7e5b5d4",
+  "production_eligible": false
+}

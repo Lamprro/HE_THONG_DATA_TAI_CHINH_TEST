@@ -1,0 +1,106 @@
+{
+  "model_id": "return_h1",
+  "kind": "return",
+  "horizon_quarters": 1,
+  "origins": 1014,
+  "matured": 976,
+  "latest_rows": 24,
+  "selection": {
+    "selected": "MEAN",
+    "challenger": "RIDGE_THIN_Q_A100",
+    "baseline": "MEAN",
+    "gate_pass": false,
+    "development_gain": -0.062021093221246826,
+    "quarter_wins": 8,
+    "quarters": 19
+  },
+  "development": {
+    "selected": {
+      "n": 455,
+      "quarters": 19,
+      "mae": 0.16379041313559173,
+      "rmse": 0.23040971461715085,
+      "bias": -0.004944361135408895,
+      "equal_quarter_loss": 0.16675995117293665,
+      "pooled_loss": 0.16379041313559173
+    },
+    "challenger": {
+      "n": 455,
+      "quarters": 19,
+      "mae": 0.17332951193907645,
+      "rmse": 0.24345225242607757,
+      "bias": -0.003310109254741256,
+      "equal_quarter_loss": 0.17710258565020393,
+      "pooled_loss": 0.17332951193907645
+    },
+    "baseline": {
+      "n": 455,
+      "quarters": 19,
+      "mae": 0.16379041313559173,
+      "rmse": 0.23040971461715085,
+      "bias": -0.004944361135408895,
+      "equal_quarter_loss": 0.16675995117293665,
+      "pooled_loss": 0.16379041313559173
+    }
+  },
+  "retrospective": {
+    "selected": {
+      "n": 167,
+      "quarters": 7,
+      "mae": 0.1309102516724561,
+      "rmse": 0.18584152931930276,
+      "bias": 0.013546903458733248,
+      "equal_quarter_loss": 0.13073190082417604,
+      "pooled_loss": 0.1309102516724561
+    },
+    "challenger": {
+      "n": 167,
+      "quarters": 7,
+      "mae": 0.13322639651577714,
+      "rmse": 0.18588935597132636,
+      "bias": 0.017011922169797484,
+      "equal_quarter_loss": 0.13325787301119116,
+      "pooled_loss": 0.13322639651577714
+    },
+    "baseline": {
+      "n": 167,
+      "quarters": 7,
+      "mae": 0.1309102516724561,
+      "rmse": 0.18584152931930276,
+      "bias": 0.013546903458733248,
+      "equal_quarter_loss": 0.13073190082417604,
+      "pooled_loss": 0.1309102516724561
+    }
+  },
+  "nested": {
+    "selected": {
+      "n": 249,
+      "quarters": 10,
+      "mae": 0.12345303255197164,
+      "rmse": 0.16477831291062933,
+      "bias": 0.04352384858310236,
+      "equal_quarter_loss": 0.12418525095948305,
+      "pooled_loss": 0.12345303255197164
+    },
+    "challenger": {
+      "n": 249,
+      "quarters": 10,
+      "mae": 0.1260034927293573,
+      "rmse": 0.17002992839382022,
+      "bias": 0.060562403135615395,
+      "equal_quarter_loss": 0.126797675271519,
+      "pooled_loss": 0.1260034927293573
+    },
+    "baseline": {
+      "n": 249,
+      "quarters": 10,
+      "mae": 0.12345303255197164,
+      "rmse": 0.16477831291062933,
+      "bias": 0.04352384858310236,
+      "equal_quarter_loss": 0.12418525095948305,
+      "pooled_loss": 0.12345303255197164
+    }
+  },
+  "production_eligible": false,
+  "replace_llm": false
+}

@@ -1,5 +1,5 @@
 FROM eclipse-temurin:21-jdk-noble AS java21
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 
@@ -17,9 +17,10 @@ RUN useradd --create-home --shell /bin/bash appuser \
     && chown -R appuser:appuser /app
 
 COPY db.properties .
+COPY vendor/market_suite/runtime_package/requirements.txt /tmp/suite-constraints.txt
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt -c /tmp/suite-constraints.txt
 
 COPY --chown=appuser:appuser lab ./lab
 COPY --chown=appuser:appuser vendor ./vendor

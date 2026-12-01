@@ -297,6 +297,40 @@ def forward_results():
     return store.find("forward_results")
 
 
+@app.get("/api/market-suite", dependencies=[Depends(auth)])
+def market_packages():
+    return jobs.market_suite.catalog()
+
+
+@app.get("/api/market-suite/{version}/tasks/{task}", dependencies=[Depends(auth)])
+def market_report(version: str, task: str):
+    return jobs.market_suite.report(version, task)
+
+
+@app.get("/api/market-suite/{version}/prediction/{ticker}", dependencies=[Depends(auth)])
+def market_prediction(version: str, ticker: str):
+    if version == "active":
+        version = store.kv_get("market_suite_active")
+        if not version:
+            raise HTTPException(404, "NO_ACTIVE_SUITE")
+    return jobs.market_suite.predict(version, ticker)
+
+
+@app.get("/api/market-suite/{version}/events", dependencies=[Depends(auth)])
+def market_events(version: str):
+    return store.find("model_events", "model_id=?", (version,))
+
+
+@app.post("/api/market-suite/train", dependencies=[Depends(auth)])
+def market_train(req: Reason):
+    return dict(job_id=jobs.submit("market_suite", reason=req.reason))
+
+
+@app.post("/api/market-suite/{version}/{action}", dependencies=[Depends(auth)])
+def market_action(version: str, action: Literal["publish", "disable", "backup", "restore"], req: Reason):
+    return jobs.market_suite.operate(version, action, req.reason, req.actor)
+
+
 @app.post("/api/pipeline", dependencies=[Depends(auth)])
 def pipeline(req: PipelineRequest):
     return dict(job_id=jobs.submit("pipeline", dict(fill_data=req.fill_data, train=req.train, through=req.through,

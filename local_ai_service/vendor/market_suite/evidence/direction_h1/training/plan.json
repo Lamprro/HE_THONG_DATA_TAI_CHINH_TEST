@@ -1,0 +1,735 @@
+{
+  "configs": [
+    {
+      "id": "RATE",
+      "family": "RATE",
+      "baseline": true
+    },
+    {
+      "id": "MOM1",
+      "family": "MOM",
+      "column": "return_1q",
+      "baseline": true
+    },
+    {
+      "id": "MOM2",
+      "family": "MOM",
+      "column": "return_2q",
+      "baseline": true
+    },
+    {
+      "id": "MOM4",
+      "family": "MOM",
+      "column": "return_4q",
+      "baseline": true
+    },
+    {
+      "id": "BASE_LR15",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "volatility_1q",
+        "downside_volatility_1q",
+        "log_avg_volume_1q",
+        "volume_growth_1q",
+        "price_to_ma20",
+        "price_to_ma50",
+        "price_to_ma200",
+        "max_drawdown_1q",
+        "close_range_1q",
+        "positive_day_fraction",
+        "return_last5",
+        "return_last20"
+      ],
+      "C": 0.1,
+      "baseline": true
+    },
+    {
+      "id": "PREV_LR_CORE_C0.3",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q"
+      ],
+      "C": 0.3,
+      "window": 20
+    },
+    {
+      "id": "LR_MARKET_C0.03",
+      "family": "LR",
+      "features": [
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.03,
+      "window": 20
+    },
+    {
+      "id": "LR_MARKET_C0.3",
+      "family": "LR",
+      "features": [
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.3,
+      "window": 20
+    },
+    {
+      "id": "LR_STOCK_MARKET_C0.03",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.03,
+      "window": 20
+    },
+    {
+      "id": "LR_STOCK_MARKET_C0.3",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.3,
+      "window": 20
+    },
+    {
+      "id": "STATE_RATE",
+      "family": "STATE",
+      "prior_n": 80
+    },
+    {
+      "id": "LR_THIN_Q_C0.03",
+      "family": "LR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "C": 0.03,
+      "quarter_weight": true
+    },
+    {
+      "id": "LR_BALANCED_Q_C0.03_W12",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.03,
+      "window": 12,
+      "quarter_weight": true
+    },
+    {
+      "id": "LR_BALANCED_Q_C0.3_W20",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "quarter_weight": true
+    },
+    {
+      "id": "RBF_BALANCED_Q_C0.3",
+      "family": "SVC",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "quarter_weight": true
+    },
+    {
+      "id": "ET_BALANCED_Q_D3",
+      "family": "ET",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "depth": 3,
+      "window": 20,
+      "quarter_weight": true
+    }
+  ],
+  "development_start": "2020-01-01",
+  "development_end": "2024-12-31",
+  "fit_as_of": "2026-09-30",
+  "knowledge_rule": "Training and OOF threshold labels strictly end before each cutoff; no random split",
+  "gates": "Direction BA gain >=2pp and recalls >=50%; other equal-quarter loss gain >=2%; wins >=50%; quantile coverage70-90% and nonconstant >=80%quarters",
+  "historical_exposure": "ALL historical periods already explored; retrospective is NOT an untouched test",
+  "release_policy": "No automatic promotion or LLM routing; development selection is research only",
+  "variants": [
+    {
+      "id": "RATE_FIXED",
+      "family": "RATE",
+      "baseline": true,
+      "fit_id": "RATE",
+      "policy": "FIXED"
+    },
+    {
+      "id": "MOM1_FIXED",
+      "family": "MOM",
+      "column": "return_1q",
+      "baseline": true,
+      "fit_id": "MOM1",
+      "policy": "FIXED"
+    },
+    {
+      "id": "MOM2_FIXED",
+      "family": "MOM",
+      "column": "return_2q",
+      "baseline": true,
+      "fit_id": "MOM2",
+      "policy": "FIXED"
+    },
+    {
+      "id": "MOM4_FIXED",
+      "family": "MOM",
+      "column": "return_4q",
+      "baseline": true,
+      "fit_id": "MOM4",
+      "policy": "FIXED"
+    },
+    {
+      "id": "BASE_LR15_FIXED",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "volatility_1q",
+        "downside_volatility_1q",
+        "log_avg_volume_1q",
+        "volume_growth_1q",
+        "price_to_ma20",
+        "price_to_ma50",
+        "price_to_ma200",
+        "max_drawdown_1q",
+        "close_range_1q",
+        "positive_day_fraction",
+        "return_last5",
+        "return_last20"
+      ],
+      "C": 0.1,
+      "baseline": true,
+      "fit_id": "BASE_LR15",
+      "policy": "FIXED"
+    },
+    {
+      "id": "PREV_LR_CORE_C0.3_FIXED",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "fit_id": "PREV_LR_CORE_C0.3",
+      "policy": "FIXED"
+    },
+    {
+      "id": "PREV_LR_CORE_C0.3_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "fit_id": "PREV_LR_CORE_C0.3",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_MARKET_C0.03_FIXED",
+      "family": "LR",
+      "features": [
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.03,
+      "window": 20,
+      "fit_id": "LR_MARKET_C0.03",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_MARKET_C0.03_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.03,
+      "window": 20,
+      "fit_id": "LR_MARKET_C0.03",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_MARKET_C0.3_FIXED",
+      "family": "LR",
+      "features": [
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "fit_id": "LR_MARKET_C0.3",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_MARKET_C0.3_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "fit_id": "LR_MARKET_C0.3",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_STOCK_MARKET_C0.03_FIXED",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.03,
+      "window": 20,
+      "fit_id": "LR_STOCK_MARKET_C0.03",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_STOCK_MARKET_C0.03_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.03,
+      "window": 20,
+      "fit_id": "LR_STOCK_MARKET_C0.03",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_STOCK_MARKET_C0.3_FIXED",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "fit_id": "LR_STOCK_MARKET_C0.3",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_STOCK_MARKET_C0.3_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "fit_id": "LR_STOCK_MARKET_C0.3",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "STATE_RATE_FIXED",
+      "family": "STATE",
+      "prior_n": 80,
+      "fit_id": "STATE_RATE",
+      "policy": "FIXED"
+    },
+    {
+      "id": "STATE_RATE_PAST_OOF8",
+      "family": "STATE",
+      "prior_n": 80,
+      "fit_id": "STATE_RATE",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_THIN_Q_C0.03_FIXED",
+      "family": "LR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "C": 0.03,
+      "quarter_weight": true,
+      "fit_id": "LR_THIN_Q_C0.03",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_THIN_Q_C0.03_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "C": 0.03,
+      "quarter_weight": true,
+      "fit_id": "LR_THIN_Q_C0.03",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_BALANCED_Q_C0.03_W12_FIXED",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.03,
+      "window": 12,
+      "quarter_weight": true,
+      "fit_id": "LR_BALANCED_Q_C0.03_W12",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_BALANCED_Q_C0.03_W12_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.03,
+      "window": 12,
+      "quarter_weight": true,
+      "fit_id": "LR_BALANCED_Q_C0.03_W12",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "LR_BALANCED_Q_C0.3_W20_FIXED",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "quarter_weight": true,
+      "fit_id": "LR_BALANCED_Q_C0.3_W20",
+      "policy": "FIXED"
+    },
+    {
+      "id": "LR_BALANCED_Q_C0.3_W20_PAST_OOF8",
+      "family": "LR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "quarter_weight": true,
+      "fit_id": "LR_BALANCED_Q_C0.3_W20",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "RBF_BALANCED_Q_C0.3_FIXED",
+      "family": "SVC",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "quarter_weight": true,
+      "fit_id": "RBF_BALANCED_Q_C0.3",
+      "policy": "FIXED"
+    },
+    {
+      "id": "RBF_BALANCED_Q_C0.3_PAST_OOF8",
+      "family": "SVC",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "C": 0.3,
+      "window": 20,
+      "quarter_weight": true,
+      "fit_id": "RBF_BALANCED_Q_C0.3",
+      "policy": "PAST_OOF8"
+    },
+    {
+      "id": "ET_BALANCED_Q_D3_FIXED",
+      "family": "ET",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "depth": 3,
+      "window": 20,
+      "quarter_weight": true,
+      "fit_id": "ET_BALANCED_Q_D3",
+      "policy": "FIXED"
+    },
+    {
+      "id": "ET_BALANCED_Q_D3_PAST_OOF8",
+      "family": "ET",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return120",
+        "market_breadth_ma200",
+        "market_beta60",
+        "market_corr60",
+        "market_drawdown60",
+        "market_shock"
+      ],
+      "depth": 3,
+      "window": 20,
+      "quarter_weight": true,
+      "fit_id": "ET_BALANCED_Q_D3",
+      "policy": "PAST_OOF8"
+    }
+  ],
+  "first_retrospective_origin": "2024-12-31",
+  "selection_label_end_exclusive": "2024-12-31",
+  "started_at": "2026-10-22T17:51:05.641544+00:00",
+  "dataset_sha256": "56698c6b816330e7667f1b63866eb8aae146fab38cc5803e8374cb3acecc3ee7",
+  "contract_sha256": "909795ce7b7f87f9162d36dddd3a163381440d879d94e54559043ce4d445e50c",
+  "production_eligible": false
+}

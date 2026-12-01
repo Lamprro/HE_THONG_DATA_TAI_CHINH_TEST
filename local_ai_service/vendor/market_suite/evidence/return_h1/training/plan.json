@@ -1,0 +1,321 @@
+{
+  "configs": [
+    {
+      "id": "ZERO",
+      "family": "ZERO",
+      "baseline": true
+    },
+    {
+      "id": "MEDIAN",
+      "family": "MEDIAN",
+      "baseline": true
+    },
+    {
+      "id": "MEAN",
+      "family": "MEAN",
+      "baseline": true
+    },
+    {
+      "id": "PERSIST",
+      "family": "COLUMN",
+      "column": "return_1q",
+      "baseline": true
+    },
+    {
+      "id": "RIDGE_A10",
+      "family": "RIDGE",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 10,
+      "window": 20
+    },
+    {
+      "id": "RIDGE_A100",
+      "family": "RIDGE",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 100,
+      "window": 20
+    },
+    {
+      "id": "MEDIAN_QR_A0.001",
+      "family": "QR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.001,
+      "window": 20
+    },
+    {
+      "id": "MEDIAN_QR_A0.01",
+      "family": "QR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.01,
+      "window": 20
+    },
+    {
+      "id": "HGB_SMALL",
+      "family": "HGB",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "window": 20
+    },
+    {
+      "id": "RIDGE_THIN_Q_A100",
+      "family": "RIDGE",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "alpha": 100,
+      "quarter_weight": true
+    },
+    {
+      "id": "HGB_THIN_Q_L3",
+      "family": "HGB",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "leaves": 3,
+      "window": 20,
+      "quarter_weight": true
+    }
+  ],
+  "development_start": "2020-01-01",
+  "development_end": "2024-12-31",
+  "fit_as_of": "2026-09-30",
+  "knowledge_rule": "Training and OOF threshold labels strictly end before each cutoff; no random split",
+  "gates": "Direction BA gain >=2pp and recalls >=50%; other equal-quarter loss gain >=2%; wins >=50%; quantile coverage70-90% and nonconstant >=80%quarters",
+  "historical_exposure": "ALL historical periods already explored; retrospective is NOT an untouched test",
+  "release_policy": "No automatic promotion or LLM routing; development selection is research only",
+  "variants": [
+    {
+      "id": "ZERO",
+      "family": "ZERO",
+      "baseline": true
+    },
+    {
+      "id": "MEDIAN",
+      "family": "MEDIAN",
+      "baseline": true
+    },
+    {
+      "id": "MEAN",
+      "family": "MEAN",
+      "baseline": true
+    },
+    {
+      "id": "PERSIST",
+      "family": "COLUMN",
+      "column": "return_1q",
+      "baseline": true
+    },
+    {
+      "id": "RIDGE_A10",
+      "family": "RIDGE",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 10,
+      "window": 20
+    },
+    {
+      "id": "RIDGE_A100",
+      "family": "RIDGE",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "return_4q",
+        "price_to_ma50",
+        "price_to_ma200",
+        "volatility_1q",
+        "max_drawdown_1q",
+        "volume_growth_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 100,
+      "window": 20
+    },
+    {
+      "id": "MEDIAN_QR_A0.001",
+      "family": "QR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.001,
+      "window": 20
+    },
+    {
+      "id": "MEDIAN_QR_A0.01",
+      "family": "QR",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.01,
+      "window": 20
+    },
+    {
+      "id": "HGB_SMALL",
+      "family": "HGB",
+      "features": [
+        "return_1q",
+        "return_2q",
+        "volatility_1q",
+        "price_to_ma50",
+        "max_drawdown_1q",
+        "log_avg_volume_1q",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "window": 20
+    },
+    {
+      "id": "RIDGE_THIN_Q_A100",
+      "family": "RIDGE",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "alpha": 100,
+      "quarter_weight": true
+    },
+    {
+      "id": "HGB_THIN_Q_L3",
+      "family": "HGB",
+      "features": [
+        "return_2q",
+        "price_to_ma200",
+        "volatility_1q",
+        "market_return120",
+        "market_breadth_ma200"
+      ],
+      "leaves": 3,
+      "window": 20,
+      "quarter_weight": true
+    }
+  ],
+  "first_retrospective_origin": "2024-12-31",
+  "selection_label_end_exclusive": "2024-12-31",
+  "started_at": "2026-10-22T17:51:48.731795+00:00",
+  "dataset_sha256": "f22a3bd5ae4ab44374a3aadd21c2954152ad4550939baf34a10a269c563b8bb2",
+  "contract_sha256": "d2bafeda318baf08dab7514f4fc85b2647b29f3a46a9e285868fa4e717a89ac1",
+  "production_eligible": false
+}

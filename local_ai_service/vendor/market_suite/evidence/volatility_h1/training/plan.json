@@ -1,0 +1,297 @@
+{
+  "configs": [
+    {
+      "id": "MEDIAN",
+      "family": "MEDIAN",
+      "baseline": true
+    },
+    {
+      "id": "MEAN",
+      "family": "MEAN",
+      "baseline": true
+    },
+    {
+      "id": "PERSIST",
+      "family": "COLUMN",
+      "column": "lagged_volatility",
+      "baseline": true
+    },
+    {
+      "id": "SHRINK",
+      "family": "SHRINK",
+      "column": "lagged_volatility",
+      "baseline": true
+    },
+    {
+      "id": "EWMA97",
+      "family": "COLUMN",
+      "column": "ewma97_volatility",
+      "baseline": true
+    },
+    {
+      "id": "ROLL252",
+      "family": "COLUMN",
+      "column": "rolling252_volatility",
+      "baseline": true
+    },
+    {
+      "id": "PREV_FIXED",
+      "family": "QR_SHRUNK",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility"
+      ],
+      "alpha": 0.001,
+      "weight": 0.25
+    },
+    {
+      "id": "QR_MARKET_W0.25",
+      "family": "QR_SHRUNK",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.001,
+      "weight": 0.25
+    },
+    {
+      "id": "QR_MARKET_W0.5",
+      "family": "QR_SHRUNK",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.001,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_MARKET_B0.5",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 0.5,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_MARKET_B1",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 1,
+      "weight": 0.5
+    },
+    {
+      "id": "STATE_MEDIAN",
+      "family": "STATE",
+      "prior_n": 80
+    },
+    {
+      "id": "QR_THIN_Q_A0.01",
+      "family": "QR",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_vol_ratio",
+        "market_drawdown60"
+      ],
+      "alpha": 0.01,
+      "window": 12,
+      "quarter_weight": true
+    },
+    {
+      "id": "QR_THIN_Q_A0.1",
+      "family": "QR",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_vol_ratio",
+        "market_drawdown60"
+      ],
+      "alpha": 0.1,
+      "window": 12,
+      "quarter_weight": true
+    }
+  ],
+  "development_start": "2020-01-01",
+  "development_end": "2024-12-31",
+  "fit_as_of": "2026-09-30",
+  "knowledge_rule": "Training and OOF threshold labels strictly end before each cutoff; no random split",
+  "gates": "Direction BA gain >=2pp and recalls >=50%; other equal-quarter loss gain >=2%; wins >=50%; quantile coverage70-90% and nonconstant >=80%quarters",
+  "historical_exposure": "ALL historical periods already explored; retrospective is NOT an untouched test",
+  "release_policy": "No automatic promotion or LLM routing; development selection is research only",
+  "variants": [
+    {
+      "id": "MEDIAN",
+      "family": "MEDIAN",
+      "baseline": true
+    },
+    {
+      "id": "MEAN",
+      "family": "MEAN",
+      "baseline": true
+    },
+    {
+      "id": "PERSIST",
+      "family": "COLUMN",
+      "column": "lagged_volatility",
+      "baseline": true
+    },
+    {
+      "id": "SHRINK",
+      "family": "SHRINK",
+      "column": "lagged_volatility",
+      "baseline": true
+    },
+    {
+      "id": "EWMA97",
+      "family": "COLUMN",
+      "column": "ewma97_volatility",
+      "baseline": true
+    },
+    {
+      "id": "ROLL252",
+      "family": "COLUMN",
+      "column": "rolling252_volatility",
+      "baseline": true
+    },
+    {
+      "id": "PREV_FIXED",
+      "family": "QR_SHRUNK",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility"
+      ],
+      "alpha": 0.001,
+      "weight": 0.25
+    },
+    {
+      "id": "QR_MARKET_W0.25",
+      "family": "QR_SHRUNK",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.001,
+      "weight": 0.25
+    },
+    {
+      "id": "QR_MARKET_W0.5",
+      "family": "QR_SHRUNK",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "alpha": 0.001,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_MARKET_B0.5",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 0.5,
+      "weight": 0.5
+    },
+    {
+      "id": "KERNEL_MARKET_B1",
+      "family": "CONTEXT_KERNEL",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_return60",
+        "market_return120",
+        "market_vol_ratio",
+        "market_breadth_ma200",
+        "market_drawdown60",
+        "market_rebound"
+      ],
+      "bandwidth": 1,
+      "weight": 0.5
+    },
+    {
+      "id": "STATE_MEDIAN",
+      "family": "STATE",
+      "prior_n": 80
+    },
+    {
+      "id": "QR_THIN_Q_A0.01",
+      "family": "QR",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_vol_ratio",
+        "market_drawdown60"
+      ],
+      "alpha": 0.01,
+      "window": 12,
+      "quarter_weight": true
+    },
+    {
+      "id": "QR_THIN_Q_A0.1",
+      "family": "QR",
+      "features": [
+        "lagged_volatility",
+        "rolling120_volatility",
+        "market_vol_ratio",
+        "market_drawdown60"
+      ],
+      "alpha": 0.1,
+      "window": 12,
+      "quarter_weight": true
+    }
+  ],
+  "first_retrospective_origin": "2024-12-31",
+  "selection_label_end_exclusive": "2024-12-31",
+  "started_at": "2026-10-22T17:52:14.704228+00:00",
+  "dataset_sha256": "6738966cb25ebc53afff75879e738f9a768aafaee66f3f9e10150ea714cca329",
+  "contract_sha256": "b4f252f9ec371701d0025e7a6e113c0e9d9c349c02d831ed72d8dd0c86acad53",
+  "production_eligible": false
+}

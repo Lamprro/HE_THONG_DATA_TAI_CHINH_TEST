@@ -137,7 +137,10 @@ def _readiness_job(params, jid, log, cancelled=None, deadline=None):
     return dict(store.kv_get("last_readiness"), plan_items=plan["items"])
 
 
+from . import market_suite
+
 HANDLERS = {
+    'market_suite': market_suite.train,
     "readiness": _readiness_job,
     "fill_data": _fill,
     "snapshot": lambda p, j, log, c=None, d=None: dict(
@@ -254,7 +257,7 @@ def scheduler_tick(today=None):
     if not auto.get("enabled"):
         return None
     if auto.get("mode") == "canonical":
-        if store.find("jobs", "kind='pipeline' AND status IN ('QUEUED','RUNNING')", limit=1):
+        if store.find("jobs", "kind IN ('pipeline','market_suite') AND status IN ('QUEUED','RUNNING')", limit=1):
             return None
         # Each committed build is one batch. Count also catches late commits with an older timestamp.
         batch = db.query("""
@@ -268,9 +271,9 @@ def scheduler_tick(today=None):
         if not batch["batches"]:
             return None
         watermark = f"{batch['batches']}:{batch['latest'].isoformat()}"
-        return submit("pipeline", dict(fill_data=False, train=True, watermark=watermark),
+        return submit("market_suite", dict(watermark=watermark),
                       reason="Canonical data updated", trigger="AUTO",
-                      idempotency_key=f"canonical:{watermark}")
+                      idempotency_key=f"market-suite-v2:{watermark}")
     today = today or datetime.now(ZoneInfo(settings.TIMEZONE)).date()
     watermark = last_month_end(today)
     if today < watermark + timedelta(days=3):  # let the month-end sessions arrive first

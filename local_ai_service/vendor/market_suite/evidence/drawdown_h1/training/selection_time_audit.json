@@ -1,0 +1,8 @@
+{
+  "first_retrospective_origin": "2024-12-31",
+  "max_selection_label_end": "2024-09-30",
+  "excluded_late_target_quarters": [
+    "2024Q4"
+  ],
+  "rule": "Every label used to select a recipe strictly precedes the first retrospective origin"
+}

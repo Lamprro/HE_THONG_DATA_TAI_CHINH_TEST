@@ -1,0 +1,106 @@
+{
+  "model_id": "drawdown_h1",
+  "kind": "drawdown",
+  "horizon_quarters": 1,
+  "origins": 988,
+  "matured": 944,
+  "latest_rows": 24,
+  "selection": {
+    "selected": "QR_THIN_Q_A0.01",
+    "challenger": "QR_THIN_Q_A0.01",
+    "baseline": "MEDIAN",
+    "gate_pass": true,
+    "development_gain": 0.04767284981854314,
+    "quarter_wins": 11,
+    "quarters": 19
+  },
+  "development": {
+    "selected": {
+      "n": 449,
+      "quarters": 19,
+      "mae": 0.06955380966823523,
+      "rmse": 0.10890423625216328,
+      "bias": -0.02354679743198923,
+      "equal_quarter_loss": 0.06942128641777759,
+      "pooled_loss": 0.06955380966823523
+    },
+    "challenger": {
+      "n": 449,
+      "quarters": 19,
+      "mae": 0.06955380966823523,
+      "rmse": 0.10890423625216328,
+      "bias": -0.02354679743198923,
+      "equal_quarter_loss": 0.06942128641777759,
+      "pooled_loss": 0.06955380966823523
+    },
+    "baseline": {
+      "n": 449,
+      "quarters": 19,
+      "mae": 0.0728939735780973,
+      "rmse": 0.11214917021957153,
+      "bias": -0.0371944263390558,
+      "equal_quarter_loss": 0.07289646882854282,
+      "pooled_loss": 0.0728939735780973
+    }
+  },
+  "retrospective": {
+    "selected": {
+      "n": 160,
+      "quarters": 7,
+      "mae": 0.059586332568285424,
+      "rmse": 0.08319858887095054,
+      "bias": -0.036273497806441964,
+      "equal_quarter_loss": 0.060057576546367716,
+      "pooled_loss": 0.059586332568285424
+    },
+    "challenger": {
+      "n": 160,
+      "quarters": 7,
+      "mae": 0.059586332568285424,
+      "rmse": 0.08319858887095054,
+      "bias": -0.036273497806441964,
+      "equal_quarter_loss": 0.060057576546367716,
+      "pooled_loss": 0.059586332568285424
+    },
+    "baseline": {
+      "n": 160,
+      "quarters": 7,
+      "mae": 0.05880881911184745,
+      "rmse": 0.08186136510723735,
+      "bias": -0.02637767339580633,
+      "equal_quarter_loss": 0.05931720722467537,
+      "pooled_loss": 0.05880881911184745
+    }
+  },
+  "nested": {
+    "selected": {
+      "n": 248,
+      "quarters": 10,
+      "mae": 0.0812468672785676,
+      "rmse": 0.11050386753529863,
+      "bias": -0.008645783077151595,
+      "equal_quarter_loss": 0.08153645849478411,
+      "pooled_loss": 0.0812468672785676
+    },
+    "challenger": {
+      "n": 248,
+      "quarters": 10,
+      "mae": 0.0731329416134348,
+      "rmse": 0.10614556154148864,
+      "bias": -0.014686888290807958,
+      "equal_quarter_loss": 0.07348744423497235,
+      "pooled_loss": 0.0731329416134348
+    },
+    "baseline": {
+      "n": 248,
+      "quarters": 10,
+      "mae": 0.07865295327990728,
+      "rmse": 0.11034436395452633,
+      "bias": -0.005152086360348681,
+      "equal_quarter_loss": 0.07895828614407294,
+      "pooled_loss": 0.07865295327990728
+    }
+  },
+  "production_eligible": false,
+  "replace_llm": false
+}

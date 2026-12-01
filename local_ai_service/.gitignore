@@ -18,3 +18,4 @@ report/
 application-local.properties
 service_token.txt
 build/
+!vendor/market_suite/runtime_package/models/*/training/*.pkl

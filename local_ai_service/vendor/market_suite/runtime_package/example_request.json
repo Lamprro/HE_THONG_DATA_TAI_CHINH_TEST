@@ -1,0 +1,8 @@
+{
+  "schema": "local_ai.suite.batch.v1",
+  "request_id": "3c512fd3-9ff7-421d-a027-34ef78324aaa",
+  "cutoff": "2026-09-30",
+  "tickers": [
+    "ACB"
+  ]
+}

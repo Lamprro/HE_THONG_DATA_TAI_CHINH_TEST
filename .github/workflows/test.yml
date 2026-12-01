@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install --no-cache-dir -r local_ai_service/requirements.txt
+          python-version: "3.13"
+      - run: pip install --no-cache-dir -r local_ai_service/requirements.txt -c local_ai_service/vendor/market_suite/runtime_package/requirements.txt
       - working-directory: local_ai_service
         run: python -B -m unittest discover -s tests -t . -v

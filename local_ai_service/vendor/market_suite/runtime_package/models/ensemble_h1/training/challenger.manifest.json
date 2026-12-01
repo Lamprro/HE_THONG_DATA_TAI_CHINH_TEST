@@ -1,0 +1,47 @@
+{
+  "task": "h3",
+  "model_id": "ensemble_h1",
+  "config": {
+    "id": "META_LR_C0.03_PAST_OOF8",
+    "family": "LR",
+    "features": [
+      "child_direction",
+      "child_return",
+      "child_volatility",
+      "child_drawdown"
+    ],
+    "C": 0.03,
+    "window": 20,
+    "fit_id": "META_LR_C0.03",
+    "policy": "PAST_OOF8"
+  },
+  "features": [
+    "child_direction",
+    "child_return",
+    "child_volatility",
+    "child_drawdown",
+    "base_momentum"
+  ],
+  "schema": "local_ai.suite.ensemble_h1.v1",
+  "feature_version": "temporal-stack-h1-v1",
+  "fit_as_of": "2026-09-30",
+  "horizon_quarters": 1,
+  "threshold": 0.475,
+  "calibration": {
+    "rows": 189,
+    "max_label_end": "2026-06-30"
+  },
+  "max_train_label_end": "2026-06-30",
+  "required_features": [
+    "child_direction",
+    "child_return",
+    "child_volatility",
+    "child_drawdown",
+    "base_momentum"
+  ],
+  "stacking": true,
+  "production_eligible": false,
+  "replace_llm": false,
+  "sha256": "d9611489f0374a994a4b6f05204b722a493a87579e33dd94c516a55f0222da7e",
+  "created_at": "2026-10-22T17:52:32.675904+00:00"
+}

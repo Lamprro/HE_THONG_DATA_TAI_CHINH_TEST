@@ -1,0 +1,106 @@
+{
+  "model_id": "volatility_h1",
+  "kind": "volatility",
+  "horizon_quarters": 1,
+  "origins": 988,
+  "matured": 944,
+  "latest_rows": 24,
+  "selection": {
+    "selected": "QR_MARKET_W0.5",
+    "challenger": "QR_MARKET_W0.5",
+    "baseline": "SHRINK",
+    "gate_pass": true,
+    "development_gain": 0.029175418444809087,
+    "quarter_wins": 10,
+    "quarters": 19
+  },
+  "development": {
+    "selected": {
+      "n": 449,
+      "quarters": 19,
+      "mae": 0.09492927705505523,
+      "rmse": 0.1330887719100135,
+      "bias": -0.021256360153579457,
+      "equal_quarter_loss": 0.09457556150911071,
+      "pooled_loss": 0.09492927705505523
+    },
+    "challenger": {
+      "n": 449,
+      "quarters": 19,
+      "mae": 0.09492927705505523,
+      "rmse": 0.1330887719100135,
+      "bias": -0.021256360153579457,
+      "equal_quarter_loss": 0.09457556150911071,
+      "pooled_loss": 0.09492927705505523
+    },
+    "baseline": {
+      "n": 449,
+      "quarters": 19,
+      "mae": 0.09745083811363306,
+      "rmse": 0.131870448610013,
+      "bias": -0.024554155804988195,
+      "equal_quarter_loss": 0.0974177655839817,
+      "pooled_loss": 0.09745083811363306
+    }
+  },
+  "retrospective": {
+    "selected": {
+      "n": 160,
+      "quarters": 7,
+      "mae": 0.09572818969561334,
+      "rmse": 0.12797762612278102,
+      "bias": -0.033466313510373415,
+      "equal_quarter_loss": 0.0973520345406604,
+      "pooled_loss": 0.09572818969561334
+    },
+    "challenger": {
+      "n": 160,
+      "quarters": 7,
+      "mae": 0.09572818969561334,
+      "rmse": 0.12797762612278102,
+      "bias": -0.033466313510373415,
+      "equal_quarter_loss": 0.0973520345406604,
+      "pooled_loss": 0.09572818969561334
+    },
+    "baseline": {
+      "n": 160,
+      "quarters": 7,
+      "mae": 0.08908507572775429,
+      "rmse": 0.11913342723476741,
+      "bias": -0.02626991864895929,
+      "equal_quarter_loss": 0.0903316876296669,
+      "pooled_loss": 0.08908507572775429
+    }
+  },
+  "nested": {
+    "selected": {
+      "n": 248,
+      "quarters": 10,
+      "mae": 0.12206730990001959,
+      "rmse": 0.15401114374397942,
+      "bias": 0.03023203266305962,
+      "equal_quarter_loss": 0.1223793076857713,
+      "pooled_loss": 0.12206730990001959
+    },
+    "challenger": {
+      "n": 248,
+      "quarters": 10,
+      "mae": 0.10450681968416203,
+      "rmse": 0.14427877919328624,
+      "bias": -0.010438243373211387,
+      "equal_quarter_loss": 0.10492590362998114,
+      "pooled_loss": 0.10450681968416203
+    },
+    "baseline": {
+      "n": 248,
+      "quarters": 10,
+      "mae": 0.12206730990001959,
+      "rmse": 0.15401114374397942,
+      "bias": 0.03023203266305962,
+      "equal_quarter_loss": 0.1223793076857713,
+      "pooled_loss": 0.12206730990001959
+    }
+  },
+  "production_eligible": false,
+  "replace_llm": false
+}

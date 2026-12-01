@@ -1,0 +1,170 @@
+"""Research market packages, separate from cross-sectional ranking models."""
+import csv
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import uuid
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from . import data_pipeline, settings, store
+
+VENDOR = settings.VENDOR / "market_suite"
+SOURCE = VENDOR / "source"
+BUNDLED = "market-v2-20261023"
+sys.path.append(str(SOURCE))
+from serve import Suite
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def package_path(version):
+    if version == BUNDLED:
+        return VENDOR / "runtime_package"
+    if not re.fullmatch("[a-f0-9]{16}", version):
+        raise ValueError("UNKNOWN_SUITE_VERSION")
+    job = store.get("jobs", version)
+    if not job or job["kind"] != "market_suite" or job["status"] != "SUCCEEDED":
+        raise ValueError("SUITE_NOT_READY")
+    return settings.DATA / "market-suite" / version / "runtime_package"
+
+
+def verify(path):
+    registry = read(path / "registry.json")
+    for name, expected in registry["runtime_files"].items():
+        file = (path / name).resolve()
+        if not file.is_relative_to(path.resolve()) or data_pipeline.sha(file) != expected:
+            raise ValueError("SUITE_PACKAGE_INTEGRITY")
+    return registry
+
+
+def catalog():
+    versions = [j["id"] for j in store.find("jobs", "kind='market_suite' AND status='SUCCEEDED'", limit=100)]
+    active = store.kv_get("market_suite_active")
+    versions = list(dict.fromkeys([*versions, BUNDLED, *([active] if active else [])]))
+    result = []
+    for version in versions:
+        reg = read(package_path(version) / "registry.json")
+        result.append(dict(id=version, active=version == active, cutoff=reg["fit_as_of"],
+                           tasks=reg["models"], snapshot_time=reg["snapshot_time"],
+                           backed_up=(settings.DATA / "suite-backups" / version / "registry.json").is_file()))
+    return result
+
+
+def report(version, task):
+    package = package_path(version)
+    if task not in read(package / "registry.json")["models"]:
+        raise ValueError("UNKNOWN_SUITE_TASK")
+    folder = package / "models" / task
+    evidence = (VENDOR / "evidence" if version == BUNDLED else package.parent / "models") / task / "training"
+    with (evidence / "fit_maturity_audit.csv").open(encoding="utf-8") as stream:
+        folds = list(csv.DictReader(stream))
+    return dict(summary=read(folder / "summary.json"), contract=read(folder / "feature_contract.json"),
+                plan=read(evidence / "plan.json"), selection_time=read(evidence / "selection_time_audit.json"),
+                folds=folds)
+
+
+def predict(version, ticker):
+    package = package_path(version)
+    return predict_package(package, ticker)
+
+
+def predict_package(package, ticker):
+    engine = Suite(package, role="selected")
+    return engine.run(dict(schema="local_ai.suite.batch.v1", request_id=str(uuid.uuid4()),
+                           cutoff=engine.registry["fit_as_of"], tickers=[ticker]))
+
+
+@store.serialized
+def operate(version, action, reason, actor):
+    package = package_path(version)
+    backup = settings.DATA / "suite-backups" / version
+    if action == "backup" and not backup.exists():
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=backup.parent) as tmp:
+            copy = Path(tmp) / "package"
+            shutil.copytree(package, copy)
+            verify(copy)
+            copy.rename(backup)
+    elif action == "restore":
+        verify(backup)
+        if version == BUNDLED or store.kv_get("market_suite_active") == version:
+            raise ValueError("ONLY_INACTIVE_TRAINED_PACKAGE_CAN_BE_RESTORED")
+        with tempfile.TemporaryDirectory(dir=package.parent) as tmp:
+            staged = Path(tmp) / "restored"
+            shutil.copytree(backup, staged)
+            verify(staged)
+            previous = Path(tmp) / "previous"
+            package.rename(previous)
+            try:
+                staged.rename(package)
+            except OSError:
+                previous.rename(package)
+                raise
+    elif action == "publish":
+        verify(package)
+        predict_package(package, read(package / "example_request.json")["tickers"][0])
+    elif action not in ("disable", "backup"):
+        raise ValueError("UNKNOWN_SUITE_ACTION")
+    with store._conn() as db:
+        db.execute("BEGIN IMMEDIATE")
+        current = store.kv_get("market_suite_active")
+        if action == "publish" or (action == "disable" and current == version):
+            value = version if action == "publish" else None
+            db.execute("INSERT OR REPLACE INTO kv(key,value) VALUES(?,?)", ("market_suite_active", json.dumps(value)))
+            if current and current != version:
+                store.record_action(db, current, "SUPERSEDED", reason, actor)
+        store.record_action(db, version, action.upper(), reason, actor)
+    return dict(version=version, action=action)
+
+
+def filtered_csv(src, dest, symbols):
+    with src.open(encoding="utf-8", newline="") as incoming, dest.open("w", encoding="utf-8", newline="") as out:
+        reader = csv.DictReader(incoming)
+        writer = csv.DictWriter(out, fieldnames=reader.fieldnames, quoting=csv.QUOTE_ALL)
+        writer.writeheader()
+        writer.writerows(row for row in reader if row["ticker"] in symbols)
+
+
+def train(params, jid, log, cancelled=None, deadline=None):
+    from .jobs import log_path
+    root = settings.DATA / "market-suite" / jid
+    snap = root / "data/snapshot"
+    snap.mkdir(parents=True, exist_ok=False)
+    sid = data_pipeline.snapshot(log=log, cancelled=cancelled, deadline=deadline)
+    exported = settings.DATA / "snapshots" / sid
+    manifest = data_pipeline.verify_snapshot(exported)
+    symbols = set((VENDOR / "universe.txt").read_text().split())
+    for name in ("01_securities.csv", "02_prices.csv"):
+        filtered_csv(exported / "snapshot" / name, snap / name, symbols)
+    for name in ("01_sources.csv", "03_indices.csv", "snapshot_time.txt"):
+        shutil.copyfile(exported / "snapshot" / name, snap / name)
+    manifest.update(snapshot_id=sid, universe=sorted(symbols),
+                    suite_files={p.name: data_pipeline.sha(p) for p in snap.iterdir()})
+    (root / "snapshot_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    business = datetime.now(ZoneInfo(settings.TIMEZONE)).date()
+    cutoff = business.replace(month=3*((business.month-1)//3)+1, day=1) - timedelta(days=1)
+    build = root / "build"
+    build.mkdir()
+    def run(args):
+        data_pipeline.run(args, log_path(jid), cancelled=cancelled, deadline=deadline)
+    run([settings.JAVAC, "-encoding", "UTF-8", "-d", build, *sorted((SOURCE / "java").glob("*.java"))])
+    java = [settings.JAVA, "-Xmx1500m", "-cp", build]
+    for h in range(1, 5):
+        log(f"Building quarterly features H{h} through {cutoff}")
+        run([*java, "ReturnDataset", snap, root / "data" / ("base-features" if h == 1 else f"h{h}"), business, h])
+    for stage in ("EnrichFeatures", "LongFeatures", "RiskDataset", "VolatilityFeatures", "RegimeFeatures"):
+        log(stage)
+        run([*java, stage, root, *([business] if stage == "RiskDataset" else [])])
+    run([sys.executable, "-B", Path(__file__).with_name("suite_fit.py"), root, cutoff])
+    package = root / "runtime_package"
+    registry = verify(package)
+    predict_package(package, read(package / "example_request.json")["tickers"][0])
+    log(f"Saved and verified {len(registry['models'])} research tasks")
+    return dict(version=jid, snapshot_id=sid, cutoff=str(cutoff), tasks=registry["models"])

@@ -1,0 +1,21 @@
+{
+  "schema": "local_ai.suite.ensemble_h1.v1",
+  "task": "h3",
+  "horizon_quarters": 1,
+  "feature_version": "temporal-stack-h1-v1",
+  "features": [
+    "child_direction",
+    "child_return",
+    "child_volatility",
+    "child_drawdown",
+    "base_momentum"
+  ],
+  "required_features": [
+    "child_direction",
+    "child_return",
+    "child_volatility",
+    "child_drawdown",
+    "base_momentum"
+  ],
+  "stacking": true
+}
