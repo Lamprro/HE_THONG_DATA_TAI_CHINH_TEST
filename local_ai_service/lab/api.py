@@ -1,6 +1,8 @@
 """HTTP API + admin UI for the Local AI lab (bind 127.0.0.1; Bearer token for admin /api routes)."""
 from contextlib import asynccontextmanager
 import hmac
+import csv
+from pathlib import Path
 from typing import Any, Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -203,7 +205,18 @@ def experiment_detail(eid: str):
     exp = store.get("experiments", eid)
     if exp is None:
         raise HTTPException(404, "Experiment not found")
-    return exp
+    folder = Path(exp["path"])
+    def records(name):
+        path = folder / name
+        if not path.is_file():
+            return []
+        with path.open(encoding="utf-8", newline="") as stream:
+            return list(csv.DictReader(stream))
+    dataset = store.get("datasets", exp["dataset_id"]) or {}
+    return dict(exp, dataset_summary=dataset.get("summary"), snapshot_id=dataset.get("snapshot_id"),
+                folds=records("fit_audit.csv"),
+                grid_results={name: records(name + "_grid.csv") for name in engine.algorithms()
+                              if (folder / (name + "_grid.csv")).is_file()})
 
 
 @app.post("/api/models", dependencies=[Depends(auth)])

@@ -105,7 +105,8 @@ def predict_origins(panel, origins, methods, y, features, split, params, audit, 
     for origin, tr, te in splitters.folds(panel, origins, split, y):
         store.check_interrupt(cancelled, deadline)
         train, test = panel.iloc[tr], panel.iloc[te]
-        audit.append(dict(stage=stage, cutoff=str(pd.Timestamp(origin).date()), rows=len(train),
+        audit.append(dict(stage=stage, cutoff=str(pd.Timestamp(origin).date()), rows=len(train), test_rows=len(test),
+                          train_start=str(train.cutoff.min().date()), train_end=str(train.cutoff.max().date()),
                           max_label=str(train.label_available_at.max().date())))
         for m in methods:
             s, boundary = score(m, train, test, y, features, params.get(m, {}))
