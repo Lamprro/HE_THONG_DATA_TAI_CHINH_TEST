@@ -50,33 +50,38 @@ async def fetch_url(url: str = Query(..., min_length=8, max_length=2048)) -> dic
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0), follow_redirects=False) as client:
             for _ in range(6):
-                response = await client.get(current_url, headers=headers)
-                if not response.is_redirect:
+                async with client.stream("GET", current_url, headers=headers) as response:
+                    if response.is_redirect:
+                        location = response.headers.get("location")
+                        if not location:
+                            raise HTTPException(status_code=502, detail="NEWS source redirect has no location")
+                        current_url = _approved_url(urljoin(str(response.url), location))
+                        continue
+                    content_type = response.headers.get("content-type", "application/octet-stream")
+                    media_type = content_type.split(";", 1)[0].strip().lower()
+                    textual = media_type.startswith("text/") or media_type in {
+                        "application/xhtml+xml", "application/json", "application/xml", "application/ld+json"
+                    }
+                    body = None
+                    if textual:
+                        raw = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            if len(raw) + len(chunk) > _MAX_BODY_BYTES:
+                                raise HTTPException(status_code=413, detail="NEWS page exceeds the 5 MiB limit")
+                            raw.extend(chunk)
+                        try:
+                            body = raw.decode(response.encoding or "utf-8", errors="replace")
+                        except LookupError:
+                            body = raw.decode("utf-8", errors="replace")
                     break
-                location = response.headers.get("location")
-                if not location:
-                    raise HTTPException(status_code=502, detail="NEWS source redirect has no location")
-                current_url = _approved_url(urljoin(str(response.url), location))
             else:
                 raise HTTPException(status_code=502, detail="NEWS source redirected too many times")
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Source URL timed out") from exc
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail="Approved NEWS source could not be reached") from exc
 
     final_url = str(response.url)
-
-    content_type = response.headers.get("content-type", "application/octet-stream")
-    media_type = content_type.split(";", 1)[0].strip().lower()
-    textual = media_type.startswith("text/") or media_type in {
-        "application/xhtml+xml",
-        "application/json",
-    }
-    try:
-        if textual and len(response.content) > _MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="NEWS page exceeds the 5 MiB limit")
-        body = response.text if textual else None
-    except (UnicodeDecodeError, LookupError):
-        textual = False
-        body = None
 
     article = None
     extraction_status = "SKIPPED"
