@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from functools import wraps
 from datetime import datetime, timezone
 
 from . import settings
@@ -29,6 +30,9 @@ CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY, model_id TEXT, cutof
 CREATE TABLE IF NOT EXISTS forward_results(id TEXT PRIMARY KEY, prediction_id TEXT, status TEXT, metrics TEXT,
   observed_dataset_id TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS model_events(id INTEGER PRIMARY KEY, model_id TEXT NOT NULL,
+  action TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS model_events_model ON model_events(model_id, id);
 """
 
 
@@ -50,6 +54,42 @@ def check_interrupt(cancelled=None, deadline=None):
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def serialized(function):
+    @wraps(function)
+    def run(*args, **kwargs):
+        with _LOCK:
+            return function(*args, **kwargs)
+    return run
+
+
+def record_action(conn, mid, action, reason, actor):
+    conn.execute("INSERT INTO model_events(model_id,action,reason,actor,created_at) VALUES(?,?,?,?,?)",
+                 (mid, action, reason, actor, now()))
+
+
+def switch_model(mid, enable, reason, actor, previous_status="SUPERSEDED"):
+    with _LOCK, _conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        model = c.execute("SELECT status,frequency FROM models WHERE id=?", (mid,)).fetchone()
+        if model is None:
+            raise ValueError("UNKNOWN_MODEL")
+        if enable:
+            if model["status"] == "ACTIVE":
+                return
+            if model["status"] not in ("TRAINED","DISABLED","SUPERSEDED","ROLLED_BACK"):
+                raise ValueError("MODEL_NOT_PUBLISHABLE")
+            for row in c.execute("SELECT id FROM models WHERE status='ACTIVE' AND frequency=?",
+                                 (model["frequency"],)).fetchall():
+                c.execute("UPDATE models SET status=? WHERE id=?", (previous_status, row["id"]))
+                record_action(c, row["id"], previous_status, reason, actor)
+            c.execute("UPDATE models SET status='ACTIVE',published_at=?,publish_reason=? WHERE id=?",
+                      (now(), reason, mid))
+            record_action(c, mid, "PUBLISH", reason, actor)
+        elif model["status"] == "ACTIVE":
+            c.execute("UPDATE models SET status='DISABLED' WHERE id=?", (mid,))
+            record_action(c, mid, "DISABLE", reason, actor)
 
 
 def new_id():

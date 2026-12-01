@@ -34,6 +34,7 @@ def _bad_request(_, exc):
 
 class Reason(BaseModel):
     reason: str = Field(min_length=5, max_length=300)
+    actor: str = Field(default="local-admin", min_length=1, max_length=255)
 
 
 class FillRequest(BaseModel):
@@ -212,19 +213,53 @@ def train(req: TrainRequest):
 
 @app.get("/api/models", dependencies=[Depends(auth)])
 def models():
-    return store.find("models")
+    rows = store.find("models", limit=-1)
+    for row in rows:
+        row["backed_up"] = maintenance.backup_path(row["id"]).is_file()
+    return rows
+
+
+@app.get("/api/models/{mid}/details", dependencies=[Depends(auth)])
+def model_details(mid: str):
+    model = store.get("models", mid)
+    if not model:
+        raise HTTPException(404, "Model not found")
+    exp = store.get("experiments", model["experiment_id"])
+    result = (exp or {}).get("result") or {}
+    return dict(development=(result.get("development") or {}).get(model["method"]),
+                retrospective=(result.get("retrospective") or {}).get(model["method"]),
+                events=store.find("model_events", "model_id=?", (mid,), order="id DESC", limit=-1))
 
 
 @app.post("/api/models/{mid}/publish", dependencies=[Depends(auth)])
+@store.serialized
 def publish(mid: str, req: Reason):
-    model = lifecycle.publish(mid, req.reason)
+    model = lifecycle.publish(mid, req.reason, req.actor)
     maintenance.export_active_rankings()
     return model
 
 
+@app.post("/api/models/{mid}/disable", dependencies=[Depends(auth)])
+@store.serialized
+def disable(mid: str, req: Reason):
+    store.switch_model(mid, False, req.reason, req.actor)
+    maintenance.export_active_rankings()
+    return store.get("models", mid)
+
+
+@app.post("/api/models/{mid}/backup", dependencies=[Depends(auth)])
+def backup(mid: str, req: Reason):
+    return maintenance.manage_backup(mid, False, req.reason, req.actor)
+
+
+@app.post("/api/models/{mid}/restore", dependencies=[Depends(auth)])
+def restore(mid: str, req: Reason):
+    return maintenance.manage_backup(mid, True, req.reason, req.actor)
+
+
 @app.post("/api/models/rollback", dependencies=[Depends(auth)])
 def rollback(req: RollbackRequest):
-    model = lifecycle.rollback(req.frequency, req.reason)
+    model = lifecycle.rollback(req.frequency, req.reason, req.actor)
     maintenance.export_active_rankings()
     return model
 
