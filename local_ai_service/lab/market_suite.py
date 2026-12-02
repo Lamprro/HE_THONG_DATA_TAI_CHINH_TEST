@@ -44,14 +44,20 @@ def verify(path):
     return registry
 
 
-def catalog():
-    versions = [j["id"] for j in store.find("jobs", "kind='market_suite' AND status='SUCCEEDED'", limit=100)]
+def catalog(include_version=None):
+    trained = {j["id"]: j["finished_at"] for j in store.find("jobs", "kind='market_suite' AND status='SUCCEEDED'", limit=100)}
+    versions = list(trained)
     active = store.kv_get("market_suite_active")
     versions = list(dict.fromkeys([*versions, BUNDLED, *([active] if active else [])]))
+    if include_version and include_version not in versions:
+        job = store.get("jobs", include_version)
+        if job and job["kind"] == "market_suite" and job["status"] == "SUCCEEDED":
+            versions.append(include_version)
+            trained[include_version] = job["finished_at"]
     result = []
     for version in versions:
         reg = read(package_path(version) / "registry.json")
-        result.append(dict(id=version, active=version == active, cutoff=reg["fit_as_of"],
+        result.append(dict(id=version, created_at=trained.get(version) or reg["created_at"], active=version == active, cutoff=reg["fit_as_of"],
                            tasks=reg["models"], snapshot_time=reg["snapshot_time"],
                            backed_up=(settings.DATA / "suite-backups" / version / "registry.json").is_file()))
     return result
@@ -80,6 +86,41 @@ def report(version, task):
 def predict(version, ticker):
     package = package_path(version)
     return predict_package(package, ticker)
+
+
+def record_prediction(version, ticker):
+    with store._conn() as db:
+        call_id = db.execute("INSERT INTO suite_calls(version,ticker,started_at,status) VALUES(?,?,?,'RUNNING')",
+                             (version, ticker, store.now())).lastrowid
+    try:
+        result = predict(version, ticker)
+    except Exception as exc:
+        store.update("suite_calls", call_id, status="FAILED", finished_at=store.now(), error=str(exc)[:300])
+        raise
+    tasks = list(result["results"][0]["predictions"])
+    store.update("suite_calls", call_id, status="SUCCEEDED", finished_at=store.now(),
+                 cutoff=result["cutoff"], tasks=tasks)
+    return result
+
+
+def training_history(page, size):
+    with store._conn() as db:
+        db.execute("BEGIN")
+        total = db.execute("SELECT COUNT(*) FROM jobs WHERE kind='market_suite'").fetchone()[0]
+        rows = db.execute("SELECT id, trigger, status, created_at, finished_at, result FROM jobs "
+                          "WHERE kind='market_suite' ORDER BY rowid DESC LIMIT ? OFFSET ?",
+                          (size, page * size)).fetchall()
+    return dict(total=total, items=[dict(dict(row), result=json.loads(row["result"] or "null")) for row in rows])
+
+
+def call_history(page, size, ticker):
+    condition, params = (" WHERE ticker=?", (ticker,)) if ticker else ("", ())
+    with store._conn() as db:
+        db.execute("BEGIN")
+        total = db.execute("SELECT count(*) FROM suite_calls" + condition, params).fetchone()[0]
+        rows = db.execute("SELECT * FROM suite_calls" + condition + " ORDER BY id DESC LIMIT ? OFFSET ?",
+                          (*params, size, page * size)).fetchall()
+    return dict(total=total, items=[dict(dict(row), tasks=json.loads(row["tasks"] or "[]")) for row in rows])
 
 
 def predict_package(package, ticker):

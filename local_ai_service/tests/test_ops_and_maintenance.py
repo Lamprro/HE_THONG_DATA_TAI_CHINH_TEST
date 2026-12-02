@@ -106,12 +106,12 @@ class OpsAndMaintenanceTests(unittest.TestCase):
         all_jobs = self.store.find("jobs")
         self.assertEqual(len(all_jobs), 1)
         self.assertEqual(all_jobs[0]["trigger"], "AUTO")
-        self.assertEqual(all_jobs[0]["kind"], "pipeline")
+        self.assertEqual(all_jobs[0]["kind"], "market_suite")
         # Seed a dummy ACTIVE model and confirm AUTO job completion notification & no auto-publish
         self.store.insert("models", id="active1", experiment_id="e0", dataset_id="d0", method="FACTOR_COMPOSITE",
                           frequency="quarter", status="ACTIVE", path=str(Path(self.tmp) / "models" / "active1"),
                           artifact={}, created_at=self.store.now(), published_at=self.store.now(), publish_reason="manual")
-        with mock.patch.dict(self.jobs.HANDLERS, {"pipeline": lambda p, j, log, c=None, d=None: dict(snapshot_id="s1", runs=[])}):
+        with mock.patch.dict(self.jobs.HANDLERS, {"market_suite": lambda p, j, log, c=None, d=None: dict(version=j, tasks=[])}):
             self.jobs.execute_job(jid1)
         self.assertEqual(self.store.get("jobs", jid1)["status"], "SUCCEEDED")
         self.assertEqual(self.store.get("models", "active1")["status"], "ACTIVE")

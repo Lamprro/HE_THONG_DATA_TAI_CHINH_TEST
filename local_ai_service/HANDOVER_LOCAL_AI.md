@@ -1,5 +1,13 @@
 # Bàn giao Local AI: phân tích, cách hoàn thiện và chỉ tiêu đánh giá
 
+## Cập nhật ngày 02/12/2026 cho luồng Admin
+
+Admin chạy bộ dự báo thị trường bằng `market_suite` khi chạy tay, theo tháng và sau lô dữ liệu chuẩn mới. Phần xếp hạng ở tài liệu ngày 26/11 bên dưới là pipeline nghiên cứu riêng. Mô hình và mã huấn luyện nằm trong `vendor/market_suite`. Đóng gói xong, Admin có thể đọc đánh giá hoặc dự báo từng mã tại ngày chốt của phiên bản. Việc phát hành gói và hiển thị cho user là thao tác riêng.
+
+Lượt train được lưu vào `jobs`; các cuộc gọi dự báo theo mã được lưu từ bản này vào `suite_calls` trong SQLite trên volume Local AI. Các lần đọc báo cáo đánh giá và các lần đọc dự báo đã lưu trên trang user không gọi lại mô hình. Dữ liệu lịch sử cũ vẫn dùng để tra cứu các lượt train.
+
+Nghiệm thu tại máy: 32 bài Local AI đạt, 4 bài theo điều kiện bỏ qua. Một lượt train thật qua API trên môi trường cô lập dùng snapshot chỉ đọc, đóng gói 9 tác vụ, xác nhận 24 mã đủ dữ liệu, trả dự báo FPT và kiểm tra cuộc gọi theo đúng phiên bản. Gói thử không được phát hành.
+
 **Ngày lập: 26/11/2026 (giờ Việt Nam).** Dành cho AI/agent tiếp quản. Đọc hết mục 1–4 trước khi sửa bất cứ thứ gì.
 Mọi số liệu dưới đây đã được kiểm chứng trên máy và DB thật vào ngày lập, trừ khi ghi khác.
 

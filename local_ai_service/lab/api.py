@@ -5,7 +5,7 @@ import csv
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -298,8 +298,13 @@ def forward_results():
 
 
 @app.get("/api/market-suite", dependencies=[Depends(auth)])
-def market_packages():
-    return jobs.market_suite.catalog()
+def market_packages(include_version: Optional[str] = None):
+    return jobs.market_suite.catalog(include_version)
+
+
+@app.get("/api/market-suite/training-history", dependencies=[Depends(auth)])
+def market_training_history(page: int = Query(0, ge=0), size: int = Query(10, ge=1, le=500)):
+    return jobs.market_suite.training_history(page, size)
 
 
 @app.get("/api/market-suite/{version}/tasks/{task}", dependencies=[Depends(auth)])
@@ -313,7 +318,13 @@ def market_prediction(version: str, ticker: str):
         version = store.kv_get("market_suite_active")
         if not version:
             raise HTTPException(404, "NO_ACTIVE_SUITE")
-    return jobs.market_suite.predict(version, ticker)
+    return jobs.market_suite.record_prediction(version, ticker)
+
+
+@app.get("/api/market-suite/calls", dependencies=[Depends(auth)])
+def market_calls(page: int = Query(0, ge=0), size: int = Query(10, ge=1, le=500),
+                 ticker: str = Query("", max_length=12)):
+    return jobs.market_suite.call_history(page, size, ticker.strip().upper())
 
 
 @app.get("/api/market-suite/{version}/events", dependencies=[Depends(auth)])

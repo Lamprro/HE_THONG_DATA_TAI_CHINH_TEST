@@ -278,10 +278,9 @@ def scheduler_tick(today=None):
     watermark = last_month_end(today)
     if today < watermark + timedelta(days=3):  # let the month-end sessions arrive first
         return None
-    return submit("pipeline", dict(fill_data=bool(auto.get("fill_data")), train=bool(auto.get("train", True)),
-                                   watermark=str(watermark)),
+    return submit("market_suite", dict(watermark=str(watermark)),
                   reason=f"Auto retrain after month end {watermark}", trigger="AUTO",
-                  idempotency_key=f"auto-pipeline-{watermark}")
+                  idempotency_key=f"market-suite-monthly:{watermark}")
 
 
 def _scheduler():
@@ -299,6 +298,9 @@ def start():
     if _started.is_set():
         return
     store.init()
+    with store._conn() as conn:
+        conn.execute("UPDATE suite_calls SET status='FAILED', error='INTERRUPTED_BY_RESTART', finished_at=? "
+                     "WHERE status='RUNNING'", (store.now(),))
     for job in store.find("jobs", "status IN ('QUEUED','RUNNING')"):  # interrupted by a restart
         store.update("jobs", job["id"], status="FAILED", error="INTERRUPTED_BY_RESTART", finished_at=store.now())
     threading.Thread(target=_worker, daemon=True, name="lab-worker").start()

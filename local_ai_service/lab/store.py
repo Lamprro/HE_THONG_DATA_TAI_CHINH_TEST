@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY, model_id TEXT, cutof
   issued_at TEXT, payload TEXT, sha256 TEXT);
 CREATE TABLE IF NOT EXISTS forward_results(id TEXT PRIMARY KEY, prediction_id TEXT, status TEXT, metrics TEXT,
   observed_dataset_id TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS suite_calls(id INTEGER PRIMARY KEY, version TEXT NOT NULL, ticker TEXT NOT NULL,
+  started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, error TEXT, cutoff TEXT, tasks TEXT);
+CREATE INDEX IF NOT EXISTS suite_calls_by_ticker ON suite_calls(ticker, id);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS model_events(id INTEGER PRIMARY KEY, model_id TEXT NOT NULL,
   action TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL);
