@@ -1,53 +1,13 @@
-# Local AI Lab
+# Backend Local AI
 
-Dịch vụ local để **kiểm tra dữ liệu → bổ sung dữ liệu qua backend thật → snapshot chỉ đọc → tạo dataset → đánh giá
-(3 cách chia dữ liệu) → train → phát hành có duyệt → chấm forward**, có giao diện admin và chế độ tự động train lại.
+Dịch vụ Python mở API nội bộ cho Spring Boot ở cổng 8765. Giao diện vận hành nằm trong FE chính tại **Admin → Vận hành AI → Local AI**. Container `financial-data-python` chạy API nguồn dữ liệu ở cổng 8000. Volume `local_ai_data` lưu các gói và lịch sử chạy.
 
-Mô hình là **xếp hạng tham khảo** (`RESEARCH_ONLY`), không phải khuyến nghị đầu tư.
+- **Huấn luyện** chạy bộ `market_suite` cho rổ cổ phiếu, theo dõi tiến độ và nhật ký.
+- **Đánh giá mô hình** chọn phiên bản, đọc chỉ số trên các tập đánh giá và quản lý gói.
+- **Dự báo theo mã** xem kết quả nghiên cứu cho từng công ty và lịch sử gọi mô hình.
+- **Hiển thị cho người dùng** chọn từng cặp mã và phiên bản để đăng hoặc ẩn kết quả trên trang cổ phiếu.
 
-## Chạy
-
-```powershell
-cd D:\HeThong_PhanTichTaiChinh\HE_THONG_DATA_TAI_CHINH_AI_LOCAL\local_ai_service
-# (tuỳ chọn) tài khoản ADMIN của backend để tự bổ sung dữ liệu — chỉ đặt trong phiên shell, không ghi vào file
-$env:LOCAL_AI_BACKEND_USERNAME = '<admin>'
-$env:LOCAL_AI_BACKEND_PASSWORD = '<mật khẩu>'
-.\run.ps1            # mở http://127.0.0.1:8765, token ở data\service_token.txt
-```
-
-Test:
-
-```powershell
-..\.venv\Scripts\python.exe -B -m unittest discover -s tests -t .
-```
-
-Sinh lại biểu đồ báo cáo (mặc định dùng bộ thí nghiệm `26/11`, có thể chỉ định ID mới):
-
-```powershell
-python -B report\generate_figures.py --v1 1a682100bae04703 --v2 b1bab595843245a9 --v3 653864c8150e4668
-```
-
-## Kiến trúc
-
-| Thư mục | Nội dung |
-|---|---|
-| `vendor/` | Mã rank-v3 giữ nguyên từng byte (`train_rank.py`, `predict_rank.py`, Java đặc trưng, SQL export). SHA trong `VENDOR_SHA256.txt`. Không còn phụ thuộc repo `HE_THONG_DATA_TAI_CHINH_TEST` |
-| `lab/readiness.py` | Readiness theo quy tắc rank-v3 + phát hiện phần thiếu (giá, chỉ số, BCTC kỳ mới) |
-| `lab/backend.py` | Bổ sung dữ liệu qua backend đang chạy: đăng nhập JWT → `/api/ingestions/manual` → validation → build đúng version. Lưu biên nhận từng lượt |
-| `lab/data_pipeline.py` | Snapshot chỉ đọc (REPEATABLE READ, SHA) và dataset (Java `RankDataset`, BCTC Case B) |
-| `lab/splitters.py` | `walk_forward`, `rolling_window`, `single_split` — luôn purge theo ngày biết nhãn + embargo |
-| `lab/engine.py` | GridSearchCV trên giai đoạn phát triển, baseline (gồm `FACTOR_COMPOSITE`), gate, chọn model. Hồi cứu chỉ để báo cáo |
-| `lab/lifecycle.py` | Train cuối, `.joblib` + SHA, dự báo phát hành, publish/rollback, chấm forward |
-| `lab/jobs.py` | Hàng đợi job (một job/lần), pipeline đầy đủ, scheduler tự động |
-| `lab/api.py`, `web/` | API (Bearer token, chỉ nghe `127.0.0.1`) và giao diện admin |
-| `data/` | SQLite registry, snapshot, dataset, thí nghiệm, model, log job, biên nhận bổ sung dữ liệu |
-
-## Quy tắc an toàn
-
-- **Không ghi trực tiếp vào DB nghiệp vụ.** Đọc qua kết nối `read_only`. Bổ sung dữ liệu chỉ qua API backend (ingestion → validation → build), chỉ cho khoảng chưa có dòng canonical, có giới hạn số lượt (`LOCAL_AI_FILL_MAX_WINDOWS`, mặc định 400), dừng ngay khi lỗi đăng nhập/quyền/kết nối.
-- **Chỉ chọn model trên giai đoạn phát triển.** Hồi cứu đã được xem nhiều lần nên không dùng để chọn.
-- **Tự động train, không tự phát hành.** Phát hành cần lý do; có rollback.
-- Mỗi thí nghiệm lưu cấu hình đã khoá + SHA dataset + SHA cấu hình.
+Kiểm tra API bằng `GET /api/health`. Các API quản trị yêu cầu Bearer token từ Java. Khi chạy cục bộ dùng `python run.py`. Các tác vụ huấn luyện tự động dùng cùng pipeline với tác vụ chạy tay. Việc bật hiển thị do Admin quyết định.
 
 ## Cấu hình (biến môi trường)
 

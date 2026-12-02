@@ -70,11 +70,9 @@ status + body + content-type
 - `app/api/v1/proxy.py`: HTTP passthrough API cho các third-party provider đã whitelist.
 - `app/core/proxy.py`: registry/base URL và validation cho proxy provider.
 - `app/providers/`: adapter xử lý/chuẩn hóa dữ liệu cho các API nghiệp vụ hiện có.
-- `frontend/`: Swagger UI frontend độc lập. Có thể nhập URL backend để test như Postman.
 - `Dockerfile`: deploy backend lên Render/Railway/Koyeb/Fly.io hoặc nền tảng hỗ trợ Docker.
 - `render.yaml`: Render Blueprint.
 - `railway.json`: Railway config.
-- `.github/workflows/deploy-frontend-pages.yml`: tự deploy frontend lên GitHub Pages.
 
 ## Backend API
 
@@ -223,10 +221,6 @@ do not establish that the production alias has the new build.
 Swagger backend: `http://127.0.0.1:8000/docs`
 
 Danh sách proxy providers: `http://127.0.0.1:8000/api/v1/proxy/providers`
-
-## Frontend
-
-Mở `frontend/index.html`, nhập Backend URL rồi bấm `Kết nối`. Frontend tải `/openapi.json` từ backend và tạo Swagger UI, vì vậy khi thêm provider/API mới ở backend, giao diện tự xuất hiện mà không cần hard-code endpoint mới.
 
 ## Security note
 

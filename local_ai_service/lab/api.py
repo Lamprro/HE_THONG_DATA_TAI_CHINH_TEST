@@ -1,4 +1,4 @@
-"""HTTP API + admin UI for the Local AI lab (bind 127.0.0.1; Bearer token for admin /api routes)."""
+"""HTTP API for the Local AI lab (bind 127.0.0.1; Bearer token for admin /api routes)."""
 from contextlib import asynccontextmanager
 import hmac
 import csv
@@ -6,8 +6,6 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import audit, backend, engine, jobs, lifecycle, maintenance, settings, splitters, store
@@ -391,11 +389,3 @@ def cancel(jid: str):
 @app.get("/api/jobs/{jid}", dependencies=[Depends(auth)])
 def job(jid: str):
     return job_view(store.get("jobs", jid))
-
-
-app.mount("/static", StaticFiles(directory=settings.WEB), name="static")
-
-
-@app.get("/")
-def index():
-    return FileResponse(settings.WEB / "index.html")

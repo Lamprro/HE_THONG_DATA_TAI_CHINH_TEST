@@ -6,7 +6,6 @@ from pathlib import Path
 
 SERVICE = Path(__file__).resolve().parents[1]
 VENDOR = SERVICE / "vendor"
-WEB = SERVICE / "web"
 DATA = Path(os.environ.get("LOCAL_AI_DATA_DIR") or SERVICE / "data")
 WORKSPACE = SERVICE.parent.parent  # D:/HeThong_PhanTichTaiChinh
 

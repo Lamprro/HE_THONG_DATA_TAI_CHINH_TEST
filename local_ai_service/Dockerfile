@@ -24,7 +24,6 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY --chown=appuser:appuser lab ./lab
 COPY --chown=appuser:appuser vendor ./vendor
-COPY --chown=appuser:appuser web ./web
 COPY --chown=appuser:appuser protocols ./protocols
 COPY --chown=appuser:appuser run.py export_rankings.py ./
 

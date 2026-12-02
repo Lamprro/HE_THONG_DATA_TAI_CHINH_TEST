@@ -1,5 +1,7 @@
 # Bàn giao Local AI: phân tích, cách hoàn thiện và chỉ tiêu đánh giá
 
+Cập nhật 02/12/2026 — Giao diện vận hành hiện nằm ở Admin → Vận hành AI → Local AI. Các đường dẫn giao diện web trong ghi chú lịch sử bên dưới thuộc phiên bản trước. Xem [README](README.md) để vận hành bản hiện tại.
+
 ## Cập nhật ngày 02/12/2026 cho luồng Admin
 
 Admin chạy bộ dự báo thị trường bằng `market_suite` khi chạy tay, theo tháng và sau lô dữ liệu chuẩn mới. Phần xếp hạng ở tài liệu ngày 26/11 bên dưới là pipeline nghiên cứu riêng. Mô hình và mã huấn luyện nằm trong `vendor/market_suite`. Đóng gói xong, Admin có thể đọc đánh giá hoặc dự báo từng mã tại ngày chốt của phiên bản. Việc phát hành gói và hiển thị cho user là thao tác riêng.

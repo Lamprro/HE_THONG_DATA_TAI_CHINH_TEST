@@ -42,6 +42,13 @@ class OpsAndMaintenanceTests(unittest.TestCase):
             else:
                 os.environ[key] = prev
 
+    def test_backend_serves_health_without_a_separate_ui(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(self.api.app)
+        self.assertEqual(client.get("/api/health").status_code, 200)
+        for path in ("/", "/static/app.js", "/static/styles.css"):
+            self.assertEqual(client.get(path).status_code, 404)
+
     def test_admin_backup_restore_and_model_history(self):
         from fastapi.testclient import TestClient
         client = TestClient(self.api.app)
