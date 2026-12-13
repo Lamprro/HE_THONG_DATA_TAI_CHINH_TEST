@@ -3,12 +3,20 @@ name: Deploy Python Backend
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  tests:
+    uses: ./.github/workflows/test.yml
   deploy:
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: python-deploy
+      cancel-in-progress: false
     runs-on: self-hosted
     steps:
       - name: Checkout code
