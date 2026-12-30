@@ -7,6 +7,7 @@ from app.core.provider_tls import eib_tls_context
 
 from app.core.proxy import (
     build_upstream_url,
+    contains_control_char,
     load_proxy_providers,
     resolve_proxy_provider,
 )
@@ -140,6 +141,10 @@ async def passthrough_proxy(
     provider: str = Path(..., examples=["vndirect"]),
     upstream_path: str = Path(..., examples=["stock_prices"]),
 ) -> Response:
+    # Route regexes can omit a final newline at the group boundary; inspect
+    # the decoded ASGI path before relying on the captured provider/path.
+    if contains_control_char(request.scope["path"]):
+        raise HTTPException(status_code=400, detail="Invalid upstream path")
     selected = resolve_proxy_provider(provider)
     if selected.code in {'fpt-ir','hpg-ir','vnm-ir','acb-ir','eib-ir','hsg-ir'} and request.method not in {'GET','HEAD'}:
         raise HTTPException(status_code=405,detail='Official documents are read-only')
@@ -192,6 +197,5 @@ async def passthrough_proxy(
             detail={
                 "message": "Could not reach upstream provider",
                 "provider": selected.code,
-                "provider_error": str(exc),
             },
         ) from exc

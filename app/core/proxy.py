@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from fastapi import HTTPException
 
@@ -129,11 +129,35 @@ def resolve_proxy_provider(code: str) -> ProxyProvider:
     return provider
 
 
-def build_upstream_url(provider: ProxyProvider, upstream_path: str, query: str) -> str:
-    path = upstream_path.strip().lstrip("/")
-    segments = [segment for segment in path.split("/") if segment]
+def contains_control_char(value: str) -> bool:
+    return any(ord(char) < 32 or ord(char) == 127 for char in value)
 
-    if any(segment in {".", ".."} for segment in segments):
+
+def build_upstream_url(provider: ProxyProvider, upstream_path: str, query: str) -> str:
+    # Validate the decoded route before strip() can erase a control byte.
+    if contains_control_char(upstream_path):
+        raise HTTPException(status_code=400, detail="Invalid upstream path")
+    raw_path = upstream_path.strip()
+    if raw_path.startswith("//"):
+        raise HTTPException(status_code=400, detail="Invalid upstream path")
+    path = raw_path.lstrip("/")
+    # Starlette decodes the route path, while an upstream may decode again.
+    # Reject ambiguous routing syntax at every decoding layer, before HTTP.
+    inspected = path
+    for _ in range(4):
+        if (
+            any(segment in {".", ".."} for segment in inspected.split("/"))
+            or any(char in inspected for char in "\\?#")
+            or contains_control_char(inspected)
+            or "://" in inspected
+            or inspected.startswith("//")
+        ):
+            raise HTTPException(status_code=400, detail="Invalid upstream path")
+        decoded = unquote(inspected)
+        if decoded == inspected:
+            break
+        inspected = decoded
+    else:
         raise HTTPException(status_code=400, detail="Invalid upstream path")
 
     url = provider.base_url
