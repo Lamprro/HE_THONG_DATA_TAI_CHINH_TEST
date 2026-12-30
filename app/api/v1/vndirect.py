@@ -9,6 +9,7 @@ from app.core.market_normalization import (
     MARKET_DATASETS,
     market_contract_metadata,
     normalize_market_records,
+    validate_daily_window,
 )
 from app.core.serialization import dataframe_to_records, utc_now_iso
 from app.core.financial_metadata import financial_metadata
@@ -65,6 +66,8 @@ def response(
     retrieved_at = utc_now_iso()
     if dataset in MARKET_DATASETS:
         rows = normalize_market_records("vndirect", dataset, symbol, rows, observed_at=retrieved_at)
+        if dataset == "equity_ohlcv":
+            validate_daily_window(rows, meta["start"], meta["end"])
         meta.update(market_contract_metadata())
     if dataset in {"balance_sheet", "income_statement", "cash_flow"}:
         meta["financial_metadata"] = financial_metadata(data, dataset, "vndirect")

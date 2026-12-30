@@ -93,26 +93,31 @@ class VnDirectProvider:
 
             rows = self._symbol_rows(payload, symbol, "stock_prices")
 
+            # The upstream may only include totalPages on the first page.
+            if payload.get("totalPages") is not None:
+                value = payload["totalPages"]
+                if type(value) is not int and not (isinstance(value, str) and value.isascii() and value.isdigit()):
+                    raise ValueError("VNDirect stock_prices: invalid totalPages")
+                reported_pages = int(value)
+                if not 0 <= reported_pages <= 100:
+                    raise ValueError("VNDirect stock_prices: invalid totalPages")
+                if total_pages is not None and reported_pages != total_pages:
+                    raise ValueError("VNDirect stock_prices: inconsistent pagination")
+                total_pages = reported_pages
             if not rows:
+                if total_pages is not None and page <= total_pages:
+                    raise ValueError("VNDirect stock_prices: incomplete pagination")
                 break
-
+            if total_pages is not None and page > total_pages:
+                raise ValueError("VNDirect stock_prices: inconsistent pagination")
             all_rows.extend(rows)
-
-            # VNDirect hiện thường chỉ trả totalPages đầy đủ ở page đầu.
-            if total_pages is None:
-                value = payload.get("totalPages")
-
-                if value is not None:
-                    total_pages = int(value)
-
-            if total_pages is not None:
-                if page >= total_pages:
-                    break
-
-            elif len(rows) < page_size:
+            if total_pages is not None and page >= total_pages:
                 break
-
+            if total_pages is None and len(rows) < page_size:
+                break
             page += 1
+            if page > 100:
+                raise ValueError("VNDirect stock_prices: pagination exceeds safety cap")
 
         return pd.DataFrame(all_rows)
 

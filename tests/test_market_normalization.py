@@ -147,3 +147,49 @@ class MarketNormalizationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class DailyHistoryContractRegression(unittest.TestCase):
+    def test_normalized_daily_http_routes_reject_ambiguous_dates(self):
+        from unittest.mock import patch
+        import pandas as pd
+        from fastapi.testclient import TestClient
+        from app.main import app
+        from app.providers.cafef_provider import cafef_provider
+        from app.providers.vndirect_provider import vndirect_provider
+        from app.providers.vnstock_provider import vnstock_provider
+
+        with TestClient(app) as client:
+            for provider, adapter, symbol_key, date_key, close_key, valid_day, invalid_day in [
+                ("cafef", cafef_provider, "Symbol", "Ngay", "GiaDongCua", "02/10/2026", "03/10/2026"),
+                ("vndirect", vndirect_provider, "code", "date", "close", "2026-10-02", "2026-10-03"),
+                ("vnstock", vnstock_provider, "symbol", "time", "close", "2026-10-02", "2026-10-03"),
+            ]:
+                row = {symbol_key: "FPT", date_key: valid_day, close_key: 73.2}
+                path = f"/api/v1/{provider}/equities/FPT/ohlcv?start=2026-10-01&end=2026-10-02"
+                for rows, expected in (
+                    ([row], 200),
+                    ([row, row | {close_key: 74.0}], 502),
+                    ([row | {date_key: invalid_day}], 502),
+                    ([row | {date_key: None}], 502),
+                    ([], 200),
+                ):
+                    with self.subTest(provider=provider, rows=rows):
+                        with patch.object(adapter, "equity_ohlcv", return_value=pd.DataFrame(rows)):
+                            response = client.get(path)
+                        self.assertEqual(response.status_code, expected, response.text)
+                        if expected == 200:
+                            self.assertEqual(response.json()["count"], len(rows))
+                            if rows:
+                                self.assertEqual(response.json()["data"][0]["source_record"][symbol_key], "FPT")
+
+    def test_negative_adjusted_price_or_put_through_is_rejected(self):
+        for provider, row in (
+            ("vndirect", {"date": "2026-10-02", "adClose": -1}),
+            ("cafef", {"Ngay": "02/10/2026", "KLThoaThuan": -1}),
+            ("vnstock", {"time": "2026-10-02", "foreign_buy_volume": -1}),
+        ):
+            with self.subTest(provider=provider):
+                with self.assertRaises(ValueError):
+                    normalize_market_records(provider, "equity_ohlcv", "FPT", [row])

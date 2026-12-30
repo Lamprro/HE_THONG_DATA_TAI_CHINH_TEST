@@ -74,3 +74,80 @@ class TrainingDataQualityTests(unittest.TestCase):
         self.assertIn('revision_status',metadata['evidence'])
         unknown=financial_metadata(pd.DataFrame([{'modifiedDate':'2025-03-01'}]),'income_statement','vndirect')
         self.assertEqual(unknown['revision_status'],'UNKNOWN');self.assertIsNone(unknown['published_at'])
+
+
+
+class StockPaginationRegression(unittest.TestCase):
+    def test_vndirect_advertised_pages_cannot_silently_truncate(self):
+        calls = []
+        def handle(request):
+            calls.append(request)
+            page = int(request.url.params["page"])
+            return httpx.Response(200, json={"totalPages": 2, "data": [
+                {"code": "FPT", "date": "2026-10-02", "close": 73.2}
+            ] if page == 1 else []})
+        with httpx.Client(transport=httpx.MockTransport(handle)) as client, patch.object(vndirect_provider, "client", client):
+            with self.assertRaisesRegex(ValueError, "incomplete pagination"):
+                vndirect_provider.equity_ohlcv("FPT", "2026-10-01", "2026-10-03")
+        self.assertEqual(len(calls), 2)
+
+    def test_vndirect_rejects_changed_or_invalid_later_page_count(self):
+        for count in (3, 1, 2.5, True):
+            with self.subTest(count=count):
+                calls = []
+                def handle(request):
+                    page = int(request.url.params["page"])
+                    calls.append(page)
+                    return httpx.Response(200, json={
+                        "totalPages": 2 if page == 1 else count,
+                        "data": [{"code": "FPT", "date": f"2026-10-0{page}"}],
+                    })
+                with httpx.Client(transport=httpx.MockTransport(handle)) as client, patch.object(vndirect_provider, "client", client):
+                    with self.assertRaisesRegex(ValueError, "pagination|totalPages"):
+                        vndirect_provider.equity_ohlcv("FPT", "2026-10-01", "2026-10-03")
+                self.assertEqual(calls, [1, 2])
+
+    def test_cafef_requires_declared_complete_count(self):
+        from app.providers.cafef_provider import cafef_provider
+        calls = []
+        def handle(request):
+            calls.append(request)
+            page = int(request.url.params["PageIndex"])
+            return httpx.Response(200, json={"Success": True, "Data": {"TotalCount": 2, "Data": [
+                {"Symbol": "FPT", "Ngay": "02/10/2026", "GiaDongCua": 73.2}
+            ] if page == 1 else []}})
+        with httpx.Client(transport=httpx.MockTransport(handle)) as client, patch.object(cafef_provider, "client", client):
+            with self.assertRaisesRegex(ValueError, "incomplete pagination"):
+                cafef_provider.equity_ohlcv("FPT", "2026-10-01", "2026-10-03")
+        self.assertEqual(len(calls), 2)
+
+    def test_valid_stock_pages_and_noninteger_counts(self):
+        from app.providers.cafef_provider import cafef_provider
+
+        for adapter, count_key, day_key, symbol_key, page_key in (
+            (vndirect_provider, "totalPages", "date", "code", "page"),
+            (cafef_provider, "TotalCount", "Ngay", "Symbol", "PageIndex"),
+        ):
+            for count in (2, 2.5, True):
+                calls = []
+                def handle(request):
+                    calls.append(request)
+                    page = int(request.url.params[page_key])
+                    day = f"2026-10-0{page}" if day_key == "date" else f"0{page}/10/2026"
+                    rows = [{symbol_key: "FPT", day_key: day}]
+                    if count_key == "totalPages":
+                        body = {"data": rows}
+                        if page == 1:
+                            body[count_key] = count
+                    else:
+                        body = {"Success": True, "Data": {count_key: count, "Data": rows}}
+                    return httpx.Response(200, json=body)
+                with self.subTest(provider=count_key, count=count):
+                    with httpx.Client(transport=httpx.MockTransport(handle)) as client, patch.object(adapter, "client", client):
+                        if type(count) is int:
+                            self.assertEqual(len(adapter.equity_ohlcv("FPT", "2026-10-01", "2026-10-03")), 2)
+                            self.assertEqual(len(calls), 2)
+                        else:
+                            with self.assertRaises(ValueError):
+                                adapter.equity_ohlcv("FPT", "2026-10-01", "2026-10-03")
+                            self.assertEqual(len(calls), 1)

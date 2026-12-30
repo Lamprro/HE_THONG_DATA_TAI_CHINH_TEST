@@ -80,7 +80,7 @@ class CafeFProvider:
 
         all_rows: list[dict] = []
 
-        total_pages: int | None = None
+        expected: int | None = None
 
         while True:
             response = self.client.get(
@@ -108,31 +108,30 @@ class CafeFProvider:
                     f"CafeF returned an error: {message}"
                 )
 
-            data = payload.get("Data") or {}
-
-            rows = data.get("Data") or []
-
-            if not rows:
-                break
-
+            data = payload.get("Data")
+            if not isinstance(data, dict) or not isinstance(data.get("Data"), list):
+                raise ValueError("CafeF stock_prices: invalid source schema")
+            rows = data["Data"]
+            total = data.get("TotalCount")
+            if type(total) is not int and not (isinstance(total, str) and total.isascii() and total.isdigit()):
+                raise ValueError("CafeF stock_prices: invalid TotalCount")
+            total_count = int(total)
+            if total_count < 0 or total_count > 90:
+                raise ValueError("CafeF stock_prices: invalid TotalCount")
+            if expected is None:
+                expected = total_count
+            if total_count != expected:
+                raise ValueError("CafeF stock_prices: pagination count changed")
+            if not rows and len(all_rows) < expected:
+                raise ValueError("CafeF stock_prices: incomplete pagination")
             all_rows.extend(rows)
-
-            if total_pages is None:
-                total_count = int(
-                    data.get("TotalCount") or 0
-                )
-
-                total_pages = (
-                    total_count + page_size - 1
-                ) // page_size
-
-            if total_pages == 0:
+            if len(all_rows) > expected:
+                raise ValueError("CafeF stock_prices: count mismatch")
+            if len(all_rows) == expected:
                 break
-
-            if page >= total_pages:
-                break
-
             page += 1
+            if page > 20:
+                raise ValueError("CafeF stock_prices: pagination exceeds safety cap")
 
         return pd.DataFrame(all_rows)
 
@@ -189,13 +188,6 @@ class CafeFProvider:
             all_frames,
             ignore_index=True,
         )
-
-        if "Ngay" in result.columns:
-            result = result.drop_duplicates(
-                subset=["Symbol", "Ngay"]
-                if "Symbol" in result.columns
-                else ["Ngay"]
-            )
 
         return result.reset_index(drop=True)
 

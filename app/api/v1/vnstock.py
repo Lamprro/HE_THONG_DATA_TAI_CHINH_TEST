@@ -11,6 +11,7 @@ from app.core.market_normalization import (
     MARKET_DATASETS,
     market_contract_metadata,
     normalize_market_records,
+    validate_daily_window,
 )
 from app.core.serialization import dataframe_to_records, utc_now_iso
 from app.core.financial_metadata import financial_metadata
@@ -71,6 +72,8 @@ def response(dataset: str, symbol: str, data, started: float, **meta) -> dict:
             rows,
             observed_at=retrieved_at,
         )
+        if dataset == "equity_ohlcv":
+            validate_daily_window(rows, meta["start"], meta["end"])
         contract_meta = market_contract_metadata()
     return {
         "provider": "vnstock",

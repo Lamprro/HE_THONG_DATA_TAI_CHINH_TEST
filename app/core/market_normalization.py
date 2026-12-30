@@ -49,6 +49,22 @@ def normalize_market_records(
     ]
 
 
+def validate_daily_window(records: Sequence[Mapping[str, Any]], start: str, end: str) -> None:
+    """Reject ambiguous daily identities; preserve missing sessions without inventing bars."""
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    seen: set[str] = set()
+    for row in records:
+        raw_day = row.get("trading_date")
+        if not isinstance(raw_day, str):
+            raise ValueError("Daily OHLCV row has no valid trading_date")
+        day = date.fromisoformat(raw_day)
+        if not first <= day <= last:
+            raise ValueError(f"Daily OHLCV row outside requested window: {raw_day}")
+        if raw_day in seen:
+            raise ValueError(f"Duplicate daily OHLCV trading_date: {raw_day}")
+        seen.add(raw_day)
+
+
 def _normalize_record(
     provider: str,
     dataset: str,
@@ -201,6 +217,14 @@ def _canonical_record(
         ("high_price", high_price),
         ("low_price", low_price),
         ("close_price", close_price),
+        ("adjusted_close", adjusted_close),
+        ("reference_price", reference_price),
+        ("ceiling_price", ceiling_price),
+        ("floor_price", floor_price),
+        ("foreign_buy_volume", foreign_buy_volume),
+        ("foreign_sell_volume", foreign_sell_volume),
+        ("put_through_volume", put_through_volume),
+        ("put_through_value", put_through_value),
         ("volume", volume),
         ("trading_value", trading_value),
     ):
