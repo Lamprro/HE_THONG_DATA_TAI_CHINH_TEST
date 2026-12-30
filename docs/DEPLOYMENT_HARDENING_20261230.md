@@ -29,3 +29,20 @@ Results recorded on Windows Git Bash: 8/8 scenarios passed and both scripts synt
 On Docker 29.7.2 the image ID in the Local AI container can refer to an uninspectable config ID, while the named OCI index still contains its image manifest. The deploy script first tries the exact image ID. If that fails, it only preserves the container's configured image reference when the container's manifest digest exactly matches the image inspected for the runner platform (default linux/amd64). It checks the preserved rollback tag before building and before rollback; candidate verification uses the captured image identity and manifest, with manifest equality taking precedence where both are available. A missing or mismatched manifest cannot authorize fallback to a mutable tag. A classic daemon with exact inspectable image ID remains supported. The deployment halts before build/start if a previous image cannot be proven and preserved.
 
 Four additional synthetic offline cases cover matching OCI manifests, different old manifest, missing descriptor, and wrong candidate manifest with rollback. No real Docker engine was run locally.
+
+## Runtime revision metadata follow-up (run 16)
+
+Server deployment run 16 reached the health gate, which correctly rejected a
+candidate whose API reported self-hosted instead of the expected SHA; rollback
+succeeded. The cause was a runtime APP_BUILD_COMMIT value taking precedence
+over the Dockerfile ENV. The Docker build now writes a root-owned, read-only
+/app/.build-commit marker before switching to appuser. Both health and
+capabilities report its valid full lowercase SHA in preference to runtime
+variables. A missing file preserves the original Vercel/local fallback; an
+invalid or unreadable marker reports unknown, never a forged environment SHA.
+
+Candidate deployment still checks the exact externally supplied SHA. For
+rollback, the prior immutable image identity/manifest and endpoint health are
+checked without comparing against a mutable runtime variable. The script does
+not change server env files. No local Docker engine or server deployment was run
+for this follow-up by the development agent.

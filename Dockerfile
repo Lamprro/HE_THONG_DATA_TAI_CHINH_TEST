@@ -21,6 +21,10 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY --chown=appuser:appuser app ./app
 
+# Immutable build metadata: env_file/runtime values cannot shadow this file.
+RUN printf '%s\n' "$APP_BUILD_COMMIT" > /app/.build-commit \
+    && chmod 0444 /app/.build-commit
+
 USER appuser
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

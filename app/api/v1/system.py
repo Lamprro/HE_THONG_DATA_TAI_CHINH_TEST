@@ -1,5 +1,7 @@
 from dataclasses import asdict
 import os
+from pathlib import Path
+import re
 
 from fastapi import APIRouter, Request
 
@@ -10,6 +12,19 @@ from app.providers.vnstock_provider import vnstock_provider
 
 
 router = APIRouter(tags=["system"])
+_BUILD_COMMIT_FILE = Path("/app/.build-commit")
+
+
+def build_commit() -> str:
+    """Prefer image-owned metadata over runtime environment variables."""
+    try:
+        commit = _BUILD_COMMIT_FILE.read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        # Local/Vercel execution does not have the Docker build marker.
+        return os.getenv("VERCEL_GIT_COMMIT_SHA", os.getenv("APP_BUILD_COMMIT", "unknown"))
+    except (OSError, UnicodeError):
+        return "unknown"
+    return commit if re.fullmatch(r"[0-9a-f]{40}", commit) else "unknown"
 
 
 @router.get("/capabilities", summary="Inspect deployed source routes and history contracts")
@@ -24,7 +39,7 @@ def capabilities(request: Request) -> dict:
     ]
     return {
         "schema_version": "admin.source_capabilities.v1",
-        "build_commit": os.getenv("VERCEL_GIT_COMMIT_SHA", os.getenv("APP_BUILD_COMMIT", "unknown")),
+        "build_commit": build_commit(),
         "timezone": "Asia/Ho_Chi_Minh",
         "stateless": True,
         "routes": routes,
@@ -53,7 +68,7 @@ def health() -> dict:
         "status": "ok",
         "service": "financial-data-api-playground",
         "version": "0.7.4",
-        "build_commit": os.getenv("VERCEL_GIT_COMMIT_SHA", os.getenv("APP_BUILD_COMMIT", "unknown")),
+        "build_commit": build_commit(),
         "data_contracts": ["market_price.v1", "financial.disclosures.v1", "financial.metadata.v1", "vndirect.ratios.history.v1", "foreign_trades.v1", "native-kbs-index", "native-bis-monthly"],
         "proxy_mode": "allowlisted-passthrough",
         "macro_schema": "macro_observations.v1",

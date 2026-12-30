@@ -123,8 +123,11 @@ verify_images() {
   verify_service_image "$python_service" "$1" &&
     verify_service_image "$ai_service" "$2"
 }
-verify_python_revision() {
-  "${compose[@]}" exec -T "$python_service" python -c 'import json, os, urllib.request; h=json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/v1/health", timeout=5)); assert h.get("status") == "ok" and h.get("build_commit") == os.environ["APP_BUILD_COMMIT"]'
+# Rollback verifies the saved immutable image identity plus health, not a
+# possibly stale runtime revision variable. Candidate verification below
+# always compares the returned SHA with the workflow's expected revision.
+verify_rollback_health() {
+  "${compose[@]}" exec -T "$python_service" python -c 'import json, urllib.request; h=json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/v1/health", timeout=5)); assert h.get("status") == "ok"'
 }
 # Expected commit supplied outside the container, to avoid trusting its env.
 verify_expected_revision() {
@@ -151,7 +154,7 @@ if [ -n "$previous_python" ] && [ -n "$previous_ai" ]; then
      test "$(image_identity "$ai_image:rollback")" = "$previous_ai" &&
      "${compose[@]}" up -d --no-build --pull never --wait --wait-timeout 180 &&
      verify_images "$previous_python" "$previous_ai" &&
-     verify_python_revision && verify_ai; then
+     verify_rollback_health && verify_ai; then
     echo "Previous container images restored and checked." >&2
   else
     echo "Rollback failed; operator intervention required." >&2
