@@ -34,7 +34,10 @@ _REQUEST_BLOCKED_HEADERS = {
 }
 
 _RESPONSE_BLOCKED_HEADERS = {
+    "authorization",
+    "cookie",
     "connection",
+    "http2-settings",
     "keep-alive",
     "proxy-authenticate",
     "proxy-authorization",
@@ -48,7 +51,12 @@ _RESPONSE_BLOCKED_HEADERS = {
 
 def _request_headers(request: Request, defaults: dict[str, str]) -> dict[str, str]:
     headers = dict(defaults)
-    connection_headers = {name.strip().lower() for name in request.headers.get("connection", "").split(",") if name.strip()}
+    connection_headers = {
+        name.strip().lower()
+        for value in request.headers.getlist("connection")
+        for name in value.split(",")
+        if name.strip()
+    }
 
     for key, value in request.headers.items():
         lower = key.lower()
@@ -68,11 +76,17 @@ def _passthrough_response(upstream: httpx.Response, body: bytes) -> Response:
     response = Response(content=body, status_code=upstream.status_code)
     raw_headers: list[tuple[bytes, bytes]] = []
     has_content_length = False
+    connection_headers = {
+        name.strip().lower()
+        for value in upstream.headers.get_list("connection")
+        for name in value.split(",")
+        if name.strip()
+    }
 
     for key, value in upstream.headers.multi_items():
         lower = key.lower()
 
-        if lower in _RESPONSE_BLOCKED_HEADERS:
+        if lower in _RESPONSE_BLOCKED_HEADERS or lower in connection_headers:
             continue
 
         if lower == "content-length":
@@ -127,7 +141,7 @@ async def passthrough_proxy(
     upstream_path: str = Path(..., examples=["stock_prices"]),
 ) -> Response:
     selected = resolve_proxy_provider(provider)
-    if provider in {'fpt-ir','hpg-ir','vnm-ir','acb-ir','eib-ir','hsg-ir'} and request.method not in {'GET','HEAD'}:
+    if selected.code in {'fpt-ir','hpg-ir','vnm-ir','acb-ir','eib-ir','hsg-ir'} and request.method not in {'GET','HEAD'}:
         raise HTTPException(status_code=405,detail='Official documents are read-only')
     upstream_url = build_upstream_url(
         selected,
@@ -146,7 +160,7 @@ async def passthrough_proxy(
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(30.0),
             follow_redirects=False,
-            verify=eib_tls_context() if provider == 'eib-ir' else True,
+            verify=eib_tls_context() if selected.code == 'eib-ir' else True,
         ) as client:
             async with client.stream(
                 method=request.method,
