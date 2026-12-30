@@ -100,8 +100,12 @@ class Backend:
     def health(self):
         return self._http("GET", "/api/health", auth=False, timeout=10)
 
+    @property
+    def credentials_configured(self):
+        return bool(self.username and self.username.strip() and self.password and self.password.strip())
+
     def login(self):
-        if not self.username or not self.password:
+        if not self.credentials_configured:
             raise BackendError(f"MISSING_CREDENTIALS: set {settings.BACKEND_USERNAME_ENV} and "
                                f"{settings.BACKEND_PASSWORD_ENV} for an ADMIN account")
         result = self._http("POST", "/api/auth/login", dict(username=self.username, password=self.password), auth=False)

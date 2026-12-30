@@ -123,8 +123,9 @@ def public_rankings(frequency: Optional[Literal["quarter", "month"]] = None):
 
 @app.get("/api/overview", dependencies=[Depends(auth)])
 def overview():
+    client = backend.Backend()
     try:
-        backend_status = backend.Backend().health().get("status")
+        backend_status = client.health().get("status")
     except Exception as exc:
         backend_status = "DOWN: " + str(exc)[:80]
     return dict(readiness=store.kv_get("last_readiness"), auto=store.kv_get("auto", jobs.DEFAULT_AUTO),
@@ -132,7 +133,9 @@ def overview():
                 unread_notifications=len(jobs.auto_notifications(unread_only=True)),
                 retention_defaults=dict(keep=settings.RETENTION_KEEP_RELEASES, keep_logs=settings.RETENTION_KEEP_LOGS),
                 backend=dict(url=settings.BACKEND_URL, status=backend_status,
-                             credentials_configured=bool(__import__("os").environ.get(settings.BACKEND_USERNAME_ENV))),
+                             credentials_configured=client.credentials_configured,
+                             manual_fill_status=("CREDENTIALS_CONFIGURED_NOT_VERIFIED" if client.credentials_configured
+                                                 else "DISABLED_MISSING_CREDENTIALS")),
                 counts={t: len(store.find(t, limit=10000)) for t in ("snapshots", "datasets", "experiments", "models")},
                 active=lifecycle.active_predictions(), running=store.find("jobs", "status IN ('QUEUED','RUNNING')"))
 
@@ -157,6 +160,8 @@ def readiness_job(req: Optional[Through] = None):
 
 @app.post("/api/fill", dependencies=[Depends(auth)])
 def fill(req: FillRequest):
+    if req.apply and not backend.Backend().credentials_configured:
+        raise HTTPException(503, detail="Manual data fill is disabled: backend ADMIN credentials are not configured.")
     return dict(job_id=jobs.submit("fill_data", req.model_dump(), reason=req.reason))
 
 

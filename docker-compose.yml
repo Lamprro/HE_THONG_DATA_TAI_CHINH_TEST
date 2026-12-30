@@ -45,6 +45,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?Set PostgreSQL password}
       LOCAL_AI_AUTO_CANONICAL: "true"
       LOCAL_AI_BACKEND_URL: ${LOCAL_AI_BACKEND_URL:-http://springboot-app:8080}
+      # Optional: only for explicit manual data fill through the Java backend.
+      LOCAL_AI_BACKEND_USERNAME: "${LOCAL_AI_BACKEND_USERNAME:-}"
+      LOCAL_AI_BACKEND_PASSWORD: "${LOCAL_AI_BACKEND_PASSWORD:-}"
       LOCAL_AI_EXPORTS_DIR: /app/exports
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"

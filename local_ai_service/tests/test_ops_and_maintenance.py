@@ -49,6 +49,36 @@ class OpsAndMaintenanceTests(unittest.TestCase):
         for path in ("/", "/static/app.js", "/static/styles.css"):
             self.assertEqual(client.get(path).status_code, 404)
 
+    def test_manual_fill_configuration_is_explicit_and_requires_both_credentials(self):
+        from fastapi.testclient import TestClient
+        client = TestClient(self.api.app)
+        headers = {"Authorization": "Bearer ops-test-token-123"}
+        for username, password, configured in (
+            ("", "", False), ("fixture-user", "", False), ("", "fixture-password", False),
+            (" ", "fixture-password", False), ("fixture-user", " ", False),
+            ("fixture-user", "fixture-password", True),
+        ):
+            with self.subTest(configured=configured, username=bool(username.strip()), password=bool(password.strip())):
+                with mock.patch.dict(os.environ, {"LOCAL_AI_BACKEND_USERNAME": username,
+                                                  "LOCAL_AI_BACKEND_PASSWORD": password}), \
+                     mock.patch("lab.backend.Backend.health", return_value={"status": "UP"}), \
+                     mock.patch("lab.backend.Backend.login") as login, \
+                     mock.patch("lab.jobs.submit", return_value="fixture-job") as submit:
+                    result = client.get("/api/overview", headers=headers)
+                    self.assertEqual(result.status_code, 200)
+                    info = result.json()["backend"]
+                    self.assertIs(info["credentials_configured"], configured)
+                    self.assertEqual(info["status"], "UP")
+                    expected = "CREDENTIALS_CONFIGURED_NOT_VERIFIED" if configured else "DISABLED_MISSING_CREDENTIALS"
+                    self.assertEqual(info["manual_fill_status"], expected)
+                    result = client.post("/api/fill", headers=headers, json={"apply": True})
+                    self.assertEqual(result.status_code, 200 if configured else 503)
+                    self.assertEqual(submit.call_count, int(configured))
+                    result = client.post("/api/fill", headers=headers, json={"apply": False})
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(submit.call_count, int(configured) + 1)
+                    login.assert_not_called()
+
     def test_admin_backup_restore_and_model_history(self):
         from fastapi.testclient import TestClient
         client = TestClient(self.api.app)

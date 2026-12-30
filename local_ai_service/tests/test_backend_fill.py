@@ -89,9 +89,15 @@ class Fill(unittest.TestCase):
         self.assertEqual(result["status"], {"NO_ROWS_FROM_SOURCE": 1})
 
     def test_missing_credentials_stop_before_any_write(self):
-        client = backend.Backend("http://x:8080", "", "", opener=FakeBackend(rows=[ROW]))
-        with self.assertRaises(backend.BackendError):
-            client.login()
+        for username, password in (("", ""), ("u", ""), ("", "p"), ("  ", "p"), ("u", "  ")):
+            with self.subTest(username=bool(username.strip()), password=bool(password.strip())):
+                fake = FakeBackend(rows=[ROW])
+                client = backend.Backend("http://x:8080", username, password, opener=fake)
+                self.assertFalse(client.credentials_configured)
+                with self.assertRaisesRegex(backend.BackendError, "MISSING_CREDENTIALS"):
+                    client.login()
+                self.assertEqual(fake.calls, [])
+        self.assertTrue(backend.Backend("http://x:8080", "u", "p", opener=FakeBackend()).credentials_configured)
 
     def test_plan_size_cap(self):
         items = [dict(kind="PRICE", symbol=f"S{i}", start="2026-11-20", end="2026-11-26") for i in range(5)]
