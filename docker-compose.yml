@@ -2,6 +2,7 @@ name: financial-data-python
 
 services:
   financial-data-python:
+    image: financial-data-python-financial-data-python:${PYTHON_IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -25,6 +26,7 @@ services:
       start_period: 15s
 
   local-ai-service:
+    image: financial-data-python-local-ai-service:${LOCAL_AI_IMAGE_TAG:-latest}
     profiles: ["local-ai"]
     build:
       context: ./local_ai_service
