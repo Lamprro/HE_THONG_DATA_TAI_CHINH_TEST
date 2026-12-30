@@ -105,6 +105,14 @@ def _fill(params, jid, log, cancelled=None, deadline=None):
                                    gaps=after_plan["summary"]))
 
 
+class _PipelineBlocked(RuntimeError):
+    """A completed pipeline scan found one or more experiments not ready to train."""
+
+    def __init__(self, result):
+        super().__init__("BLOCKED_PIPELINE_EXPERIMENTS")
+        self.result = result
+
+
 def _pipeline(params, jid, log, cancelled=None, deadline=None):
     if params.get("fill_data"):
         try:
@@ -125,9 +133,16 @@ def _pipeline(params, jid, log, cancelled=None, deadline=None):
         eid = lifecycle.run_experiment(did, spec["config"], log=log, cancelled=cancelled, deadline=deadline)
         run = dict(name=spec["name"], dataset_id=did, experiment_id=eid)
         exp = store.get("experiments", eid)
-        if params.get("train", True) and exp["status"] == "COMPLETE_RESEARCH":
+        status = exp["status"]
+        run["experiment_status"] = status
+        if status != "COMPLETE_RESEARCH":
+            run["reason"] = status
+            log(f"Experiment {eid} blocked: {status}")
+        elif params.get("train", True):
             run["model_id"] = lifecycle.train(eid, log=log, cancelled=cancelled, deadline=deadline)
         out["runs"].append(run)
+    if any(run["experiment_status"] != "COMPLETE_RESEARCH" for run in out["runs"]):
+        raise _PipelineBlocked(out)
     log("Pipeline finished. Review the experiments and publish manually.")
     return out
 
@@ -232,6 +247,10 @@ def execute_job(jid):
         log("TIMED_OUT " + str(exc))
         store.update("jobs", jid, status="TIMED_OUT", error=str(exc)[:500], finished_at=store.now())
         _record_auto_notification(job, "TIMED_OUT", error=str(exc)[:200])
+    except _PipelineBlocked as exc:
+        log("ERROR " + str(exc))
+        store.update("jobs", jid, status="FAILED", result=exc.result, error=str(exc), finished_at=store.now())
+        _record_auto_notification(job, "FAILED", error=str(exc))
     except Exception as exc:  # job failures are recorded, never crash the worker
         log("ERROR " + str(exc))
         log(traceback.format_exc())

@@ -157,6 +157,81 @@ class OpsAndMaintenanceTests(unittest.TestCase):
         self.assertEqual(notices[0]["job_id"], jid1)
         self.assertEqual(notices[0]["watermark"], "2026-11-30")
 
+    def test_pipeline_missing_labels_is_failed_with_experiment_evidence(self):
+        from fastapi.testclient import TestClient
+        from lab import engine
+        panel = pd.DataFrame([{"ticker": "FIX", "cutoff": pd.Timestamp("2024-03-31"),
+                               "target_end": pd.NaT, "label_available_at": pd.NaT, "label_relative": float("nan"),
+                               **{name: 1.0 for name in engine.MARKET_FEATURES}}])
+        self.store.kv_set("pipeline_config", [dict(name="synthetic-no-labels", frequency="quarter", financial=False,
+                                                  config=dict(feature_set="market_rank"))])
+        headers = {"Authorization": "Bearer ops-test-token-123"}
+        client = TestClient(self.api.app)
+        response = client.post("/api/pipeline", headers=headers, json={"reason": "Isolated test", "train": True})
+        self.assertEqual(response.status_code, 200)
+        jid = response.json()["job_id"]
+        with mock.patch.object(self.jobs, "_readiness", return_value=({"ready_to_train": True, "through": "2024-06-30"}, {})), \
+             mock.patch.object(self.data_pipeline, "snapshot", return_value="fixture-snapshot"), \
+             mock.patch.object(self.data_pipeline, "build_dataset", return_value="fixture-dataset"), \
+             mock.patch.object(self.data_pipeline, "load", return_value=({"frequency": "quarter", "name": "fixture", "sha256": "fixture"}, panel)), \
+             mock.patch.object(self.lifecycle, "train") as train, \
+             mock.patch.object(engine.GridSearchCV, "fit") as grid_fit:
+            self.jobs.execute_job(jid)
+            train.assert_not_called()
+            grid_fit.assert_not_called()
+        job = client.get(f"/api/jobs/{jid}", headers=headers).json()
+        exp = self.store.find("experiments")[0]
+        self.assertEqual(job["status"], "FAILED")
+        self.assertEqual(job["error"], "BLOCKED_PIPELINE_EXPERIMENTS")
+        self.assertEqual(job["result"]["snapshot_id"], "fixture-snapshot")
+        self.assertEqual(job["result"]["runs"], [dict(name="synthetic-no-labels", dataset_id="fixture-dataset",
+                                                    experiment_id=exp["id"], experiment_status="BLOCKED_INSUFFICIENT_DEVELOPMENT_ORIGINS",
+                                                    reason="BLOCKED_INSUFFICIENT_DEVELOPMENT_ORIGINS")])
+        self.assertEqual(exp["result"]["folds"], 0)
+        self.assertEqual(self.store.find("models"), [])
+        self.assertEqual(self.store.find("predictions"), [])
+        self.assertEqual(client.get("/api/public/rankings/active").json()["items"], [])
+        # A blocked job does not prevent the following job from finishing.
+        following = self.jobs.submit("readiness")
+        with mock.patch.dict(self.jobs.HANDLERS, {"readiness": lambda *a: dict(ok=True)}):
+            self.jobs.execute_job(following)
+        self.assertEqual(self.store.get("jobs", following)["status"], "SUCCEEDED")
+
+    def test_pipeline_mixed_experiments_preserves_ready_result(self):
+        self.store.kv_set("pipeline_config", [dict(name="ready", frequency="quarter", financial=False, config={}),
+                                              dict(name="blocked", frequency="quarter", financial=False, config={})])
+        def experiment(did, *args, **kwargs):
+            status = "COMPLETE_RESEARCH" if did == "ready-ds" else "BLOCKED_FEATURES_NOT_IN_DATASET"
+            eid = self.store.new_id()
+            self.store.insert("experiments", id=eid, dataset_id=did, status=status)
+            return eid
+        jid = self.jobs.submit("pipeline", dict(train=True))
+        with mock.patch.object(self.jobs, "_readiness", return_value=({"ready_to_train": True, "through": "2024-06-30"}, {})), \
+             mock.patch.object(self.data_pipeline, "snapshot", return_value="fixture-snapshot"), \
+             mock.patch.object(self.data_pipeline, "build_dataset", side_effect=["ready-ds", "blocked-ds"]), \
+             mock.patch.object(self.lifecycle, "run_experiment", side_effect=experiment), \
+             mock.patch.object(self.lifecycle, "train", return_value="fixture-model") as train:
+            self.jobs.execute_job(jid)
+            train.assert_called_once()
+        job = self.store.get("jobs", jid)
+        runs = job["result"]["runs"]
+        self.assertEqual(job["status"], "FAILED")
+        self.assertEqual(runs[0]["experiment_status"], "COMPLETE_RESEARCH")
+        self.assertEqual(runs[0]["model_id"], "fixture-model")
+        self.assertEqual(runs[1]["reason"], "BLOCKED_FEATURES_NOT_IN_DATASET")
+        self.assertNotIn("model_id", runs[1])
+        # Without blocked experiments, the ordinary success contract remains intact.
+        self.store.kv_set("pipeline_config", [dict(name="ready", frequency="quarter", financial=False, config={})])
+        healthy = self.jobs.submit("pipeline", dict(train=False))
+        with mock.patch.object(self.jobs, "_readiness", return_value=({"ready_to_train": True, "through": "2024-06-30"}, {})), \
+             mock.patch.object(self.data_pipeline, "snapshot", return_value="fixture-snapshot"), \
+             mock.patch.object(self.data_pipeline, "build_dataset", return_value="ready-ds"), \
+             mock.patch.object(self.lifecycle, "run_experiment", side_effect=experiment), \
+             mock.patch.object(self.lifecycle, "train") as train:
+            self.jobs.execute_job(healthy)
+            train.assert_not_called()
+        self.assertEqual(self.store.get("jobs", healthy)["status"], "SUCCEEDED")
+
     def test_cancel_queued_running_and_subprocess_and_timeout(self):
         # 1. Cancel while QUEUED -> skipped with CANCELLED status
         ran = dict(called=False)
