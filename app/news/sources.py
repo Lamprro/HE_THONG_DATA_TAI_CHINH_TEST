@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from bs4 import BeautifulSoup
 
+from app.core.source_hosts import only_hosts
 from app.news.models import NewsArticle
 
 
@@ -51,6 +52,7 @@ class CafeFNewsSource(NewsSource):
         self.client = httpx.Client(
             timeout=25.0,
             follow_redirects=True,
+            event_hooks=only_hosts(*self._hosts),
             headers={
                 "User-Agent": "Mozilla/5.0 (compatible; FinancialNewsBot/1.0)",
                 "Accept": "text/html,application/xhtml+xml",

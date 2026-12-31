@@ -7,6 +7,7 @@ import httpx
 import pandas as pd
 
 from app.core.serialization import vietnam_today
+from app.core.source_hosts import only_hosts
 from app.providers.base import ProviderInfo
 
 
@@ -32,6 +33,7 @@ class VnDirectProvider:
         self.client = httpx.Client(
             timeout=20.0,
             follow_redirects=True,
+            event_hooks=only_hosts("api-finfo.vndirect.com.vn"),
             headers={
                 "Accept": "application/json",
                 "User-Agent": "Mozilla/5.0",

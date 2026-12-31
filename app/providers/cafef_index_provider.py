@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 import math
 import httpx
 from app.core.index_calendar import validate_index_session
+from app.core.source_hosts import only_hosts
 
 URL = "https://cafef.vn/du-lieu/ajax/pagenew/datahistory/pricehistory.ashx"
 # Verified against source row Symbol and matching KBS closes for January 2016.
@@ -17,7 +18,7 @@ def validate_request(symbol: str, start: date, end: date) -> None:
 def index_history(symbol: str, start: date, end: date, client=None):
     validate_request(symbol, start, end)
     own = client is None
-    client = client or httpx.Client(timeout=20, follow_redirects=True,
+    client = client or httpx.Client(timeout=20, follow_redirects=True, event_hooks=only_hosts("cafef.vn", "www.cafef.vn"),
         headers={"User-Agent":"Mozilla/5.0", "Referer":"https://cafef.vn/", "Accept":"application/json"})
     rows, seen, urls = [], set(), []
     try:

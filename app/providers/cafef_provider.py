@@ -10,6 +10,7 @@ import httpx
 import pandas as pd
 
 from app.core.serialization import vietnam_today
+from app.core.source_hosts import only_hosts
 from app.providers.base import ProviderInfo
 
 
@@ -46,6 +47,7 @@ class CafeFProvider:
         self.client = httpx.Client(
             timeout=20.0,
             follow_redirects=True,
+            event_hooks=only_hosts("cafef.vn", "www.cafef.vn", "s.cafef.vn"),
             headers={
                 "Accept": (
                     "text/html,application/xhtml+xml,"

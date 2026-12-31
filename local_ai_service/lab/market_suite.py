@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -103,7 +104,8 @@ def report(version, task):
 
 def predict(version, ticker):
     package = package_path(version)
-    verify(package, version)
+    # This result can be shown to users even when the package is not active, so the gate applies here too.
+    require_gated_selection(package, verify(package, version))
     return predict_package(package, ticker)
 
 
@@ -216,6 +218,16 @@ def require_prices(path, symbols):
     return covered
 
 
+def require_samples(path, symbols, covered):
+    """Each quarter needs the stock itself and at least 12 peers with enough history."""
+    with path.open(encoding="utf-8", newline="") as rows:
+        quarters = Counter(row["cutoff"] for row in csv.DictReader(rows))
+    if not quarters or min(quarters.values()) < 13:
+        smallest = min(quarters.values(), default=0)
+        raise ValueError(f"Không đủ dữ liệu để huấn luyện: {len(covered)}/{len(symbols)} mã có lịch sử giá, "
+                         f"có quý chỉ có {smallest} mã đủ điều kiện (cần ít nhất 13). Hãy nạp thêm giá rồi chạy lại.")
+
+
 def train(params, jid, log, cancelled=None, deadline=None):
     from .jobs import log_path
     root = settings.DATA / "market-suite" / jid
@@ -227,7 +239,8 @@ def train(params, jid, log, cancelled=None, deadline=None):
     symbols = set((VENDOR / "universe.txt").read_text().split())
     for name in ("01_securities.csv", "02_prices.csv"):
         filtered_csv(exported / "snapshot" / name, snap / name, symbols)
-    log(f"Price history found for {len(require_prices(snap / '02_prices.csv', symbols))}/{len(symbols)} symbols")
+    covered = require_prices(snap / "02_prices.csv", symbols)
+    log(f"Price history found for {len(covered)}/{len(symbols)} symbols")
     for name in ("01_sources.csv", "03_indices.csv", "snapshot_time.txt"):
         shutil.copyfile(exported / "snapshot" / name, snap / name)
     manifest.update(snapshot_id=sid, universe=sorted(symbols),
@@ -244,6 +257,8 @@ def train(params, jid, log, cancelled=None, deadline=None):
     for h in range(1, 5):
         log(f"Building quarterly features H{h} through {cutoff}")
         run([*java, "ReturnDataset", snap, root / "data" / ("base-features" if h == 1 else f"h{h}"), business, h])
+        if h == 1:
+            require_samples(root / "data/base-features/samples.csv", symbols, covered)
     for stage in ("EnrichFeatures", "LongFeatures", "RiskDataset", "VolatilityFeatures", "RegimeFeatures"):
         log(stage)
         run([*java, stage, root, *([business] if stage == "RiskDataset" else [])])

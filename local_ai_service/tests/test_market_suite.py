@@ -46,6 +46,23 @@ class MarketSuiteTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SUITE_GATE_FAILED: direction_h1"):
                 market.operate(version, "publish", "Kích hoạt thử", "admin")
             self.assertNotEqual(store.kv_get("market_suite_active"), version)
+            with self.assertRaisesRegex(ValueError, "SUITE_GATE_FAILED: direction_h1"):
+                market.record_prediction(version, "FPT")
+
+    def test_training_with_too_few_stocks_states_the_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "samples.csv"
+            for rows, smallest in ((0, 0), (12, 12)):
+                path.write_text("ticker,cutoff\n" + "".join(f"T{i},2026-09-30\n" for i in range(rows)), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"1/2 mã có lịch sử giá, có quý chỉ có {smallest} mã"):
+                    market.require_samples(path, {"AAA", "BBB"}, {"AAA"})
+            path.write_text("ticker,cutoff\n" + "".join(f"T{i},2026-09-30\n" for i in range(13)), encoding="utf-8")
+            market.require_samples(path, {"AAA", "BBB"}, {"AAA"})
+
+    def test_job_log_keeps_file_names_but_not_server_folders(self):
+        from lab import api
+        text = "at D:\\lab\\data\\jobs\\ab.log and /srv/lab/data/x.csv ratio 1/2 https://cafef.vn/a/b/c.chn"
+        self.assertEqual(api.SERVER_FOLDER.sub("", text), "at ab.log and x.csv ratio 1/2 https://cafef.vn/a/b/c.chn")
 
     def test_training_without_prices_states_the_reason(self):
         with tempfile.TemporaryDirectory() as directory:

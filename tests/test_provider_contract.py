@@ -218,5 +218,41 @@ class ProxyMatrixTests(unittest.TestCase):
                 self.assertEqual(seen[0].headers["if-none-match"], "etag")
 
 
+class SourceRedirectTests(unittest.TestCase):
+    def test_redirects_stay_within_the_source(self):
+        from app.news.sources import CafeFNewsSource
+        from app.providers import cafef_index_provider
+        from app.providers.cafef_provider import CafeFProvider
+        from app.providers.vndirect_provider import VnDirectProvider
+        captured, real = [], httpx.Client
+
+        def build(**options):
+            captured.append(options)
+            return real(**options)
+
+        with patch("httpx.Client", side_effect=build):
+            clients = [(VnDirectProvider().client, "https://api-finfo.vndirect.com.vn/v4/x"),
+                       (CafeFProvider().client, "https://s.cafef.vn/x"), (CafeFNewsSource().client, "https://cafef.vn/x")]
+            with patch.object(real, "get", side_effect=ValueError), self.assertRaises(ValueError):
+                cafef_index_provider.index_history("VNINDEX", date(2026, 1, 5), date(2026, 1, 6))
+        clients.append((real(**captured[-1]), "https://cafef.vn/x"))
+        for client, start in clients:
+            for location, allowed in (("/next", True), ("http://169.254.169.254/latest", False), ("https://evil.example/x", False)):
+                seen = []
+
+                def handle(request):
+                    seen.append(request.url.host)
+                    return httpx.Response(302, headers={"location": location}) if len(seen) == 1 else httpx.Response(200)
+
+                client._transport, client._mounts = httpx.MockTransport(handle), {}
+                with self.subTest(start=start, location=location):
+                    if allowed:
+                        self.assertEqual(client.get(start).status_code, 200)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "outside its allowed list"):
+                            client.get(start)
+                        self.assertEqual(len(seen), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

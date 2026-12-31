@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 import hmac
 import csv
+import re
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -102,11 +103,16 @@ class CleanupRequest(BaseModel):
     dry_run: bool = True
 
 
+# Admins need the file name in a log line, not where this server keeps it.
+SERVER_FOLDER = re.compile(r"(?<![\w.:/\\])(?:[A-Za-z]:)?(?:[\\/][\w.@+-]+){2,}[\\/](?=[\w.-])")
+
+
 def job_view(job):
     if job is None:
         raise HTTPException(404, "Job not found")
     path = jobs.log_path(job["id"])
-    job["log"] = path.read_text(encoding="utf-8")[-6000:] if path.exists() else ""
+    text = path.read_text(encoding="utf-8")[-6000:] if path.exists() else ""
+    job["log"] = SERVER_FOLDER.sub("", text)
     return job
 
 
