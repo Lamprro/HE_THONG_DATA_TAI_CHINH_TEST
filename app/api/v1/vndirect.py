@@ -11,7 +11,8 @@ from app.core.market_normalization import (
     normalize_market_records,
     validate_daily_window,
 )
-from app.core.serialization import dataframe_to_records, utc_now_iso
+from app.core.provider_errors import upstream_reason, upstream_status
+from app.core.serialization import dataframe_to_records, utc_now_iso, vietnam_today
 from app.core.financial_metadata import financial_metadata
 from app.providers.vndirect_provider import vndirect_provider
 
@@ -42,7 +43,7 @@ def normalize_symbol(symbol: str) -> str:
 def provider_error(exc: Exception) -> HTTPException:
     invalid_data = isinstance(exc, ValueError)
     return HTTPException(
-        status_code=502,
+        status_code=upstream_status(exc),
         detail={
             "message": (
                 "VNDirect upstream data failed validation"
@@ -50,7 +51,7 @@ def provider_error(exc: Exception) -> HTTPException:
             ),
             "provider": "vndirect",
             "category": "UPSTREAM_DATA_INVALID" if invalid_data else "UPSTREAM_FAILURE",
-            "provider_error": str(exc),
+            "provider_error": upstream_reason(exc),
         },
     )
 
@@ -118,7 +119,7 @@ def equity_ohlcv(
 ) -> dict:
     ticker = normalize_symbol(symbol)
 
-    end_date = end or date.today()
+    end_date = end or vietnam_today()
 
     start_date = start or (
         end_date - timedelta(days=30)
@@ -432,7 +433,7 @@ def ratios(
     ticker = normalize_symbol(symbol)
     if (start is None) != (end is None) or (start and (start > end or end.year-start.year > 15)):
         raise HTTPException(status_code=400, detail="Provide both start/end, up to 15 calendar years")
-    if end and end > date.today():
+    if end and end > vietnam_today():
         raise HTTPException(status_code=400, detail="Ratio end date must not be in the future")
 
     started = perf_counter()

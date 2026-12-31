@@ -12,9 +12,13 @@ BASE = "https://kbbuddywts.kbsec.com.vn/iis-server/investment"
 CODES = {"VNINDEX", "VN30", "HNXINDEX"}
 
 
-def index_history(symbol: str, start: date, end: date, client=None):
+def validate_request(symbol: str, start: date, end: date) -> None:
     if symbol not in CODES or start > end or end.year-start.year > 15:
         raise ValueError("Invalid index or date window")
+
+
+def index_history(symbol: str, start: date, end: date, client=None):
+    validate_request(symbol, start, end)
     own = client is None
     client = client or httpx.Client(timeout=25, follow_redirects=False, headers={"User-Agent":"Mozilla/5.0"})
     try:

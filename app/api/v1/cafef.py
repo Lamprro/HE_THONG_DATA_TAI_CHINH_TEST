@@ -11,7 +11,8 @@ from app.core.market_normalization import (
     normalize_market_records,
     validate_daily_window,
 )
-from app.core.serialization import dataframe_to_records, utc_now_iso
+from app.core.provider_errors import upstream_reason, upstream_status
+from app.core.serialization import dataframe_to_records, utc_now_iso, vietnam_today
 from app.core.financial_metadata import financial_metadata
 from app.providers.cafef_provider import cafef_provider
 
@@ -41,11 +42,11 @@ def normalize_symbol(symbol: str) -> str:
 
 def provider_error(exc: Exception) -> HTTPException:
     return HTTPException(
-        status_code=502,
+        status_code=upstream_status(exc),
         detail={
             "message": "CafeF upstream provider could not return data",
             "provider": "cafef",
-            "provider_error": str(exc),
+            "provider_error": upstream_reason(exc),
         },
     )
 
@@ -115,7 +116,7 @@ def equity_ohlcv(
 ) -> dict:
     ticker = normalize_symbol(symbol)
 
-    end_date = end or date.today()
+    end_date = end or vietnam_today()
 
     start_date = start or (
         end_date - timedelta(days=30)
@@ -561,14 +562,16 @@ def events(
 def index_ohlcv(symbol: str, start: date, end: date):
     from datetime import datetime
     from zoneinfo import ZoneInfo
-    from app.providers.cafef_index_provider import index_history
+    from app.providers.cafef_index_provider import index_history, validate_request
     if end > datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date():
         raise HTTPException(400, "Future index end date")
+    try:
+        validate_request(symbol.upper(), start, end)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     try:
         result=index_history(symbol.upper(), start, end)
         result["retrieved_at"]=utc_now_iso()
         return result
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(502, "CafeF index source unavailable") from exc
+        raise provider_error(exc) from exc

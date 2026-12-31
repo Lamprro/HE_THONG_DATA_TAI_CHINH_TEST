@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping, Sequence
+from zoneinfo import ZoneInfo
 
 
 MARKET_SCHEMA_VERSION = "market_price.v1"
@@ -170,10 +171,10 @@ def _normalize_vndirect(
         dataset=dataset,
         symbol=_first(source, "symbol", "code", "ticker") or symbol,
         trading_date=trading_date,
-        open_price=_scaled(_first(source, "open_price", "open", "adOpen"), price_multiplier),
-        high_price=_scaled(_first(source, "high_price", "high", "adHigh"), price_multiplier),
-        low_price=_scaled(_first(source, "low_price", "low", "adLow"), price_multiplier),
-        close_price=_scaled(_first(source, "close_price", "close", "price", "adClose"), price_multiplier),
+        open_price=_scaled(_first(source, "open_price", "open"), price_multiplier),
+        high_price=_scaled(_first(source, "high_price", "high"), price_multiplier),
+        low_price=_scaled(_first(source, "low_price", "low"), price_multiplier),
+        close_price=_scaled(_first(source, "close_price", "close", "price"), price_multiplier),
         adjusted_close=_scaled(_first(source, "adjusted_close", "adClose"), price_multiplier),
         reference_price=_scaled(_first(source, "reference_price", "basicPrice"), price_multiplier),
         ceiling_price=_scaled(_first(source, "ceiling_price", "ceilingPrice"), price_multiplier),
@@ -312,11 +313,15 @@ def _scaled(value: Any, multiplier: Decimal) -> int | float | None:
     return float(number)
 
 
+def _vietnam_date(value: datetime) -> date:
+    return (value.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")) if value.tzinfo else value).date()
+
+
 def _parse_date(value: Any) -> date | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        return value.date()
+        return _vietnam_date(value)
     if isinstance(value, date):
         return value
 
@@ -326,7 +331,7 @@ def _parse_date(value: Any) -> date | None:
 
     for parser in (
         lambda raw: datetime.strptime(raw, "%d/%m/%Y").date(),
-        lambda raw: datetime.fromisoformat(raw.replace("Z", "+00:00")).date(),
+        lambda raw: _vietnam_date(datetime.fromisoformat(raw.replace("Z", "+00:00"))),
         lambda raw: date.fromisoformat(raw[:10]),
     ):
         try:

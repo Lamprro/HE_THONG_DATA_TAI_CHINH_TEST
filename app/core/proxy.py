@@ -146,7 +146,7 @@ def build_upstream_url(provider: ProxyProvider, upstream_path: str, query: str) 
     inspected = path
     for _ in range(4):
         if (
-            any(segment in {".", ".."} for segment in inspected.split("/"))
+            any(segment.split(";", 1)[0].strip() in {".", ".."} for segment in inspected.split("/"))
             or any(char in inspected for char in "\\?#")
             or contains_control_char(inspected)
             or "://" in inspected

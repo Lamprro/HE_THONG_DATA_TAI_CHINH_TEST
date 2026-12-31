@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import httpx
 from fastapi import APIRouter, HTTPException, Path, Request
 from fastapi.responses import Response
@@ -28,11 +30,11 @@ _REQUEST_BLOCKED_HEADERS = {
     "transfer-encoding",
     "proxy-authenticate",
     "proxy-authorization",
-    "te",
-    "trailer",
-    "transfer-encoding",
-    "upgrade",
+    "forwarded",
+    "x-real-ip",
 }
+# Any header named like a credential belongs to the caller, never to the third party.
+_CREDENTIAL_HEADER = re.compile(r"token|secret|password|credential|api[-_]?key|authorization|cookie")
 
 _RESPONSE_BLOCKED_HEADERS = {
     "authorization",
@@ -62,7 +64,7 @@ def _request_headers(request: Request, defaults: dict[str, str]) -> dict[str, st
     for key, value in request.headers.items():
         lower = key.lower()
 
-        if lower in _REQUEST_BLOCKED_HEADERS or lower in connection_headers or lower.startswith("x-forwarded-"):
+        if lower in _REQUEST_BLOCKED_HEADERS or lower in connection_headers or lower.startswith("x-forwarded-") or _CREDENTIAL_HEADER.search(lower):
             continue
 
         for existing in list(headers):

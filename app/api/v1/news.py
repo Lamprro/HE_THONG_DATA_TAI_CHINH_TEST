@@ -20,7 +20,8 @@ def normalize_symbol(symbol: str) -> str:
 
 
 def sponsor_error(exc: Exception) -> HTTPException:
-    message = str(exc)
+    # Only this service's own "not installed" text is safe; the licensed package may quote its key.
+    message = str(exc) if "package is not installed" in str(exc) else type(exc).__name__
     status_code = 503 if "not installed" in message.lower() else 502
     return HTTPException(
         status_code=status_code,
@@ -166,6 +167,6 @@ def company_news(
                 if isinstance(exc, VnStockUnavailableError)
                 else "VnStock company news/upstream provider could not return data",
                 "provider": "vnstock",
-                "provider_error": str(exc),
+                "provider_error": type(exc).__name__,
             },
         ) from exc

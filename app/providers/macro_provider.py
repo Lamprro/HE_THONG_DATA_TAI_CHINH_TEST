@@ -129,7 +129,7 @@ def normalize_bis(body: str, start: date, end: date, frequency: str = "Q") -> li
         if period_end in seen:
             raise MacroUpstreamError("Duplicate BIS observation period")
         seen.add(period_end)
-        if not row["OBS_VALUE"].strip():
+        if row["OBS_VALUE"].strip().upper() in {"", "NAN"}:  # SDMX-CSV marks a missing observation as NaN
             result["missing_periods"].append(row["TIME_PERIOD"])
             continue
         value = number(row["OBS_VALUE"])
@@ -174,7 +174,7 @@ def observations(provider: str, country: str, start: date, end: date, client: ht
             retrieved_at=datetime.now(timezone.utc).isoformat(), count=len(data), observation_count=count, data=data,
             limitations=["Native source frequency retained; no interpolation, annual-to-quarter allocation, or filling missing values.",
                           "Observation date is period end, not verified publication date; historical backtest availability is not established."])
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise MacroUpstreamError("Macro upstream request or response failed") from exc
     finally:
         if own_client:

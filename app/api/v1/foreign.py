@@ -3,15 +3,20 @@ from datetime import date,datetime
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter,HTTPException
 from app.providers.cafef_provider import cafef_provider
+from app.core.provider_errors import upstream_reason,upstream_status
 from app.core.serialization import utc_now_iso
 
 router=APIRouter()
 URL="https://cafef.vn/du-lieu/ajax/pagenew/datahistory/gdkhoingoai.ashx"
 
-def fetch_foreign(symbol,start,end,client=None):
+def validate_request(symbol,start,end):
     symbol=symbol.strip().upper()
     if not symbol.isalnum() or len(symbol)>12 or start>end or end.year-start.year>15:
         raise ValueError("Invalid foreign-trade symbol or date window")
+    return symbol
+
+def fetch_foreign(symbol,start,end,client=None):
+    symbol=validate_request(symbol,start,end)
     client=client or cafef_provider.client
     rows=[];seen=set();total=None;page=1
     while total is None or len(rows)<total:
@@ -43,6 +48,9 @@ def fetch_foreign(symbol,start,end,client=None):
 @router.get("/equities/{symbol}/foreign-trades",tags=["cafef-market"])
 def foreign_trades(symbol:str,start:date,end:date):
     if end>datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date():raise HTTPException(400,"Future foreign end date")
-    try:return fetch_foreign(symbol,start,end)
+    try:validate_request(symbol,start,end)
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
-    except Exception as exc:raise HTTPException(502,"CafeF foreign source unavailable") from exc
+    try:return fetch_foreign(symbol,start,end)
+    except Exception as exc:
+        raise HTTPException(upstream_status(exc),detail={"message":"CafeF foreign source unavailable",
+            "provider":"cafef","provider_error":upstream_reason(exc)}) from exc

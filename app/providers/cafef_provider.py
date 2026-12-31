@@ -9,8 +9,8 @@ from io import StringIO
 import httpx
 import pandas as pd
 
+from app.core.serialization import vietnam_today
 from app.providers.base import ProviderInfo
-from app.core.financial_metadata import cafef_metadata
 
 
 class CafeFProvider:
@@ -99,14 +99,7 @@ class CafeFProvider:
             payload = response.json()
 
             if payload.get("Success") is not True:
-                message = payload.get(
-                    "Message",
-                    "Unknown CafeF error",
-                )
-
-                raise RuntimeError(
-                    f"CafeF returned an error: {message}"
-                )
+                raise ValueError("CafeF stock_prices: source reported failure")
 
             data = payload.get("Data")
             if not isinstance(data, dict) or not isinstance(data.get("Data"), list):
@@ -195,7 +188,7 @@ class CafeFProvider:
         self,
         symbol: str,
     ) -> pd.DataFrame:
-        end_date = date.today()
+        end_date = vietnam_today()
 
         start_date = (
             end_date - timedelta(days=30)
@@ -210,9 +203,8 @@ class CafeFProvider:
         if df.empty:
             return df
 
-        return df.head(1).reset_index(
-            drop=True
-        )
+        newest = pd.to_datetime(df["Ngay"], format="%d/%m/%Y").idxmax()
+        return df.loc[[newest]].reset_index(drop=True)
 
     # =========================================================
     # FINANCIAL STATEMENTS
@@ -269,7 +261,7 @@ class CafeFProvider:
             )
 
         resolved_year = (
-            year or date.today().year
+            year or vietnam_today().year
         )
 
         report_code, slug = (

@@ -9,9 +9,13 @@ URL = "https://cafef.vn/du-lieu/ajax/pagenew/datahistory/pricehistory.ashx"
 SYMBOLS = {"VNINDEX": "VNINDEX", "VN30": "VN30INDEX"}
 
 
-def index_history(symbol: str, start: date, end: date, client=None):
+def validate_request(symbol: str, start: date, end: date) -> None:
     if symbol not in SYMBOLS or start > end or (end-start).days + 1 > 366:
         raise ValueError("Invalid index or date window (maximum 366 days)")
+
+
+def index_history(symbol: str, start: date, end: date, client=None):
+    validate_request(symbol, start, end)
     own = client is None
     client = client or httpx.Client(timeout=20, follow_redirects=True,
         headers={"User-Agent":"Mozilla/5.0", "Referer":"https://cafef.vn/", "Accept":"application/json"})

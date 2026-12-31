@@ -6,6 +6,7 @@ from decimal import Decimal
 import httpx
 import pandas as pd
 
+from app.core.serialization import vietnam_today
 from app.providers.base import ProviderInfo
 
 
@@ -125,7 +126,7 @@ class VnDirectProvider:
         self,
         symbol: str,
     ) -> pd.DataFrame:
-        end_date = date.today()
+        end_date = vietnam_today()
         start_date = end_date - timedelta(days=30)
 
         df = self.equity_ohlcv(
@@ -364,6 +365,7 @@ class VnDirectProvider:
             query_filter += f"~fiscalDate:{fiscal_date}"
 
         statement_rows = []
+        previous_page = None
         page = 1
         source_url = None
         while True:
@@ -388,10 +390,16 @@ class VnDirectProvider:
                     raise ValueError(f"VNDirect financial_statements: wrong model/period for {symbol}")
             if not page_rows:
                 break
+            # Java keeps genuinely repeated items; a repeated page means paging was ignored.
+            if page_rows == previous_page:
+                raise ValueError(f"VNDirect financial_statements: repeated page for {symbol}")
+            previous_page = page_rows
             statement_rows.extend(page_rows)
             if len(page_rows) < 1000:
                 break
             page += 1
+            if page > 100:
+                raise ValueError("VNDirect financial_statements: pagination exceeds safety cap")
 
         if not statement_rows:
             return pd.DataFrame()

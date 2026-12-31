@@ -28,6 +28,7 @@ if os.getenv("VERCEL"):
     os.environ["TMPDIR"] = "/tmp"
 
 import pandas as pd
+from app.core.serialization import vietnam_today
 from app.providers.kbs_provider import index_history
 
 try:
@@ -112,7 +113,7 @@ class VnStockProvider:
         # the daily series instead of allowing callers to treat retrieved_at as
         # the market timestamp (which is incorrect on weekends and holidays).
         try:
-            end_date = date.today()
+            end_date = vietnam_today()
             start_date = end_date - timedelta(days=14)
             history = self.equity_ohlcv(symbol, start_date.isoformat(), end_date.isoformat())
             if history is not None and not history.empty and "time" in history.columns:

@@ -13,7 +13,7 @@ from app.core.market_normalization import (
     normalize_market_records,
     validate_daily_window,
 )
-from app.core.serialization import dataframe_to_records, utc_now_iso
+from app.core.serialization import dataframe_to_records, utc_now_iso, vietnam_today
 from app.core.financial_metadata import financial_metadata
 from app.providers.vnstock_provider import VnStockUnavailableError, vnstock_provider
 
@@ -104,7 +104,7 @@ def equity_ohlcv(
     end: date | None = Query(None, description="End date YYYY-MM-DD", examples=["2026-08-27"]),
 ) -> dict:
     ticker = normalize_symbol(symbol)
-    end_date = end or date.today()
+    end_date = end or vietnam_today()
     start_date = start or (end_date - timedelta(days=30))
     if start_date > end_date:
         raise HTTPException(status_code=400, detail="start must be <= end")
@@ -182,7 +182,7 @@ def index_ohlcv(
     end: date | None = Query(None, description="End date YYYY-MM-DD"),
 ) -> dict:
     code = normalize_index_code(index_code)
-    end_date = end or date.today()
+    end_date = end or vietnam_today()
     start_date = start or (end_date - timedelta(days=30))
     if start_date > end_date:
         raise HTTPException(status_code=400, detail="start must be <= end")
@@ -223,7 +223,7 @@ def index_ohlcv(
 )
 def index_latest(index_code: str = Path(..., examples=["VNINDEX"])) -> dict:
     code = normalize_index_code(index_code)
-    end_date = date.today()
+    end_date = vietnam_today()
     start_date = end_date - timedelta(days=30)
     started = perf_counter()
     try:
