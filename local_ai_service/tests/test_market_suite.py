@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import unittest
 import tempfile
 from pathlib import Path
@@ -26,6 +27,34 @@ class MarketSuiteTests(unittest.TestCase):
             self.assertTrue(report["folds"])
             self.assertIn("FPT", report["eligible_tickers"])
             self.assertEqual(sorted(set(report["eligible_tickers"])), report["eligible_tickers"])
+
+    def test_a_model_that_failed_its_gate_cannot_be_activated(self):
+        source = market.package_path(market.BUNDLED)
+        market.require_gated_selection(source, market.verify(source))
+        with tempfile.TemporaryDirectory() as directory, patch.object(store.settings, "DATA", Path(directory)):
+            store.init()
+            version = "a" * 16
+            package = Path(directory) / "market-suite" / version / "runtime_package"
+            shutil.copytree(source, package)
+            challenger = package / "models/direction_h1/training"
+            for name in ("pkl", "manifest.json"):
+                shutil.copyfile(challenger / f"challenger.{name}", challenger / f"selected.{name}")
+            registry = market.read(package / "registry.json")
+            registry["runtime_files"] = {name: market.data_pipeline.sha(package / name) for name in registry["runtime_files"]}
+            (package / "registry.json").write_text(json.dumps(registry), encoding="utf-8")
+            store.insert("jobs", id=version, kind="market_suite", status="SUCCEEDED", result={"version": version})
+            with self.assertRaisesRegex(ValueError, "SUITE_GATE_FAILED: direction_h1"):
+                market.operate(version, "publish", "Kích hoạt thử", "admin")
+            self.assertNotEqual(store.kv_get("market_suite_active"), version)
+
+    def test_training_without_prices_states_the_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prices = Path(directory) / "02_prices.csv"
+            prices.write_text("ticker,close\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Không đủ dữ liệu để huấn luyện: 0/2 mã"):
+                market.require_prices(prices, {"FPT", "VNM"})
+            prices.write_text("ticker,close\nFPT,1\n", encoding="utf-8")
+            self.assertEqual(market.require_prices(prices, {"FPT", "VNM"}), {"FPT"})
 
     def test_history_records_actual_calls_for_each_ticker(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(store.settings, "DATA", Path(directory)):

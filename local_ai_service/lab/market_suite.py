@@ -51,6 +51,17 @@ def verify(path, version=None):
     return registry
 
 
+def require_gated_selection(package, registry):
+    """A learned model may be served only if it passed its gate; otherwise the task must serve its baseline."""
+    for task in registry["models"]:
+        folder = package / "models" / task
+        selection = read(folder / "summary.json")["selection"]
+        served = read(folder / "training/selected.manifest.json")["config"]["id"]
+        allowed = selection["challenger"] if selection["gate_pass"] is True else selection["baseline"]
+        if served != allowed or selection["selected"] != allowed:
+            raise ValueError(f"SUITE_GATE_FAILED: {task}")
+
+
 def catalog(include_version=None):
     trained = {j["id"]: j["finished_at"] for j in store.find("jobs", "kind='market_suite' AND status='SUCCEEDED'", limit=100)}
     versions = list(trained)
@@ -167,7 +178,7 @@ def operate(version, action, reason, actor):
                 previous.rename(package)
                 raise
     elif action == "publish":
-        verify(package, version)
+        require_gated_selection(package, verify(package, version))
         predict_package(package, read(package / "example_request.json")["tickers"][0])
     elif action not in ("disable", "backup"):
         raise ValueError("UNKNOWN_SUITE_ACTION")
@@ -195,6 +206,16 @@ def filtered_csv(src, dest, symbols):
         writer.writerows(row for row in reader if row["ticker"] in symbols)
 
 
+def require_prices(path, symbols):
+    """Refuse to train, with a readable reason, when the snapshot holds no price history for the universe."""
+    with path.open(encoding="utf-8", newline="") as rows:
+        covered = {row["ticker"] for row in csv.DictReader(rows)}
+    if not covered:
+        raise ValueError(f"Không đủ dữ liệu để huấn luyện: 0/{len(symbols)} mã có lịch sử giá đã kiểm chứng. "
+                         "Hãy nạp giá đã điều chỉnh rồi chạy lại.")
+    return covered
+
+
 def train(params, jid, log, cancelled=None, deadline=None):
     from .jobs import log_path
     root = settings.DATA / "market-suite" / jid
@@ -206,6 +227,7 @@ def train(params, jid, log, cancelled=None, deadline=None):
     symbols = set((VENDOR / "universe.txt").read_text().split())
     for name in ("01_securities.csv", "02_prices.csv"):
         filtered_csv(exported / "snapshot" / name, snap / name, symbols)
+    log(f"Price history found for {len(require_prices(snap / '02_prices.csv', symbols))}/{len(symbols)} symbols")
     for name in ("01_sources.csv", "03_indices.csv", "snapshot_time.txt"):
         shutil.copyfile(exported / "snapshot" / name, snap / name)
     manifest.update(snapshot_id=sid, universe=sorted(symbols),

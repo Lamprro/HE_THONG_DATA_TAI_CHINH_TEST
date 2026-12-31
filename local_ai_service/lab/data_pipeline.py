@@ -55,7 +55,7 @@ def run(cmd, log, cancelled=None, deadline=None):
         with open(log, "rb") as written:
             written.seek(start)
             reason = failure_reason(written.read().decode("utf-8", "replace").replace("\r", ""))
-        raise RuntimeError(f"COMMAND_FAILED rc={proc.returncode}: {reason + '; ' if reason else ''}see {log}")
+        raise RuntimeError(f"COMMAND_FAILED rc={proc.returncode}: {reason + '; ' if reason else ''}see {Path(log).name}")
 
 
 def java_build(cancelled=None, deadline=None):
