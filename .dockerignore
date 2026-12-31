@@ -10,7 +10,6 @@ __pycache__
 .env.*
 !.env.example
 .vercel
-.vercel-deploy-trigger
 .local-handover
 frontend
 tests

@@ -71,8 +71,6 @@ status + body + content-type
 - `app/core/proxy.py`: registry/base URL và validation cho proxy provider.
 - `app/providers/`: adapter xử lý/chuẩn hóa dữ liệu cho các API nghiệp vụ hiện có.
 - `Dockerfile`: deploy backend lên Render/Railway/Koyeb/Fly.io hoặc nền tảng hỗ trợ Docker.
-- `render.yaml`: Render Blueprint.
-- `railway.json`: Railway config.
 
 ## Backend API
 

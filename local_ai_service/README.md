@@ -14,7 +14,7 @@ Kiểm tra API bằng `GET /api/health`. Các API quản trị yêu cầu Bearer
 | Biến | Mặc định |
 |---|---|
 | `LOCAL_AI_DB_PROPERTIES` | `HE_THONG_DATA_TAI_CHINH_BACKEND_JAVA/application-local.properties` (chỉ đọc `spring.datasource.*`) |
-| `LOCAL_AI_BACKEND_URL` | `http://192.168.50.12:8080` |
+| `LOCAL_AI_BACKEND_URL` | `http://127.0.0.1:8080` |
 | `LOCAL_AI_BACKEND_USERNAME` / `LOCAL_AI_BACKEND_PASSWORD` | không có — cần để bổ sung dữ liệu |
 | `LOCAL_AI_SERVICE_TOKEN` | tự tạo ở `data/service_token.txt` |
 | `LOCAL_AI_UNIVERSE_TARGET` | 100 |

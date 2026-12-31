@@ -18,7 +18,7 @@ JAVAC = os.environ.get("LOCAL_AI_JAVAC", "javac")
 PYTHON = sys.executable
 
 # Real backend used to fill missing data (manual ingestion -> validation -> exact-version build).
-BACKEND_URL = os.environ.get("LOCAL_AI_BACKEND_URL", "http://192.168.50.12:8080").rstrip("/")
+BACKEND_URL = os.environ.get("LOCAL_AI_BACKEND_URL", "http://127.0.0.1:8080").rstrip("/")
 BACKEND_USERNAME_ENV = "LOCAL_AI_BACKEND_USERNAME"
 BACKEND_PASSWORD_ENV = "LOCAL_AI_BACKEND_PASSWORD"
 
