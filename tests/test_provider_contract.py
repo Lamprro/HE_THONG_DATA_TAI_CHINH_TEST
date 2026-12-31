@@ -237,7 +237,8 @@ class SourceRedirectTests(unittest.TestCase):
                 cafef_index_provider.index_history("VNINDEX", date(2026, 1, 5), date(2026, 1, 6))
         clients.append((real(**captured[-1]), "https://cafef.vn/x"))
         for client, start in clients:
-            for location, allowed in (("/next", True), ("http://169.254.169.254/latest", False), ("https://evil.example/x", False)):
+            for location, allowed in (("/next", True), ("http://169.254.169.254/latest", False), ("https://evil.example/x", False),
+                                      (f"https://{httpx.URL(start).host}:8443/x", False)):
                 seen = []
 
                 def handle(request):

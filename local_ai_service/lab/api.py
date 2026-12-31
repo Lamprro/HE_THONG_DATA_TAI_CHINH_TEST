@@ -321,6 +321,13 @@ def market_report(version: str, task: str):
     return jobs.market_suite.report(version, task)
 
 
+@app.get("/api/market-suite/{version}/gate", dependencies=[Depends(auth)])
+def market_gate(version: str):
+    package = jobs.market_suite.package_path(version)
+    jobs.market_suite.require_gated_selection(package, jobs.market_suite.verify(package, version))
+    return dict(status="PASSED")
+
+
 @app.get("/api/market-suite/{version}/prediction/{ticker}", dependencies=[Depends(auth)])
 def market_prediction(version: str, ticker: str):
     if version == "active":

@@ -262,7 +262,13 @@ def train(params, jid, log, cancelled=None, deadline=None):
     for stage in ("EnrichFeatures", "LongFeatures", "RiskDataset", "VolatilityFeatures", "RegimeFeatures"):
         log(stage)
         run([*java, stage, root, *([business] if stage == "RiskDataset" else [])])
-    run([sys.executable, "-B", Path(__file__).with_name("suite_fit.py"), root, cutoff])
+    try:
+        run([sys.executable, "-B", Path(__file__).with_name("suite_fit.py"), root, cutoff])
+    except RuntimeError as exc:
+        if "NO_RETROSPECTIVE_ORIGIN" in str(exc):
+            raise ValueError("Không đủ dữ liệu để huấn luyện: lịch sử giá quá ngắn nên chưa có quý nào đủ nhãn "
+                             "để huấn luyện và đánh giá. Hãy nạp thêm lịch sử rồi chạy lại.") from exc
+        raise
     package = root / "runtime_package"
     registry = verify(package)
     predict_package(package, read(package / "example_request.json")["tickers"][0])

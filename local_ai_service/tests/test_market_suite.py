@@ -48,6 +48,10 @@ class MarketSuiteTests(unittest.TestCase):
             self.assertNotEqual(store.kv_get("market_suite_active"), version)
             with self.assertRaisesRegex(ValueError, "SUITE_GATE_FAILED: direction_h1"):
                 market.record_prediction(version, "FPT")
+            from lab import api
+            with self.assertRaisesRegex(ValueError, "SUITE_GATE_FAILED: direction_h1"):
+                api.market_gate(version)
+            self.assertEqual(api.market_gate(market.BUNDLED), {"status": "PASSED"})
 
     def test_training_with_too_few_stocks_states_the_reason(self):
         with tempfile.TemporaryDirectory() as directory:
