@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS suite_calls(id INTEGER PRIMARY KEY, version TEXT NOT 
 CREATE INDEX IF NOT EXISTS suite_calls_by_ticker ON suite_calls(ticker, id);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS model_events(id INTEGER PRIMARY KEY, model_id TEXT NOT NULL,
-  action TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL);
+  action TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL,
+  artifact_sha256 TEXT);
 CREATE INDEX IF NOT EXISTS model_events_model ON model_events(model_id, id);
 """
 
@@ -67,9 +68,12 @@ def serialized(function):
     return run
 
 
-def record_action(conn, mid, action, reason, actor):
-    conn.execute("INSERT INTO model_events(model_id,action,reason,actor,created_at) VALUES(?,?,?,?,?)",
-                 (mid, action, reason, actor, now()))
+def record_action(conn, mid, action, reason, actor, artifact_sha256=None):
+    if artifact_sha256 is None:
+        model = conn.execute("SELECT artifact FROM models WHERE id=?", (mid,)).fetchone()
+        artifact_sha256 = (json.loads(model["artifact"] or "null") or {}).get("model_sha256") if model else None
+    conn.execute("INSERT INTO model_events(model_id,action,reason,actor,created_at,artifact_sha256) VALUES(?,?,?,?,?,?)",
+                 (mid, action, reason, actor, now(), artifact_sha256))
 
 
 def switch_model(mid, enable, reason, actor, previous_status="SUPERSEDED"):
@@ -117,6 +121,8 @@ def _conn():
 def init():
     with _LOCK, _conn() as c:
         c.executescript(SCHEMA)
+        if "artifact_sha256" not in {row["name"] for row in c.execute("PRAGMA table_info(model_events)")}:
+            c.execute("ALTER TABLE model_events ADD COLUMN artifact_sha256 TEXT")
 
 
 def _decode(row):

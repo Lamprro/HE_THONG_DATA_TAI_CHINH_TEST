@@ -22,7 +22,7 @@ app = FastAPI(title="Local AI Lab", version="1.1.0", lifespan=lifespan)
 
 def auth(request: Request):
     header = request.headers.get("authorization", "")
-    if not hmac.compare_digest(header, "Bearer " + settings.service_token()):
+    if not hmac.compare_digest(header.encode(), ("Bearer " + settings.service_token()).encode()):
         raise HTTPException(401, "Unauthorized")
 
 
@@ -337,7 +337,7 @@ def market_events(version: str):
 
 @app.post("/api/market-suite/train", dependencies=[Depends(auth)])
 def market_train(req: Reason):
-    return dict(job_id=jobs.submit("market_suite", reason=req.reason))
+    return dict(job_id=jobs.submit("market_suite", dict(actor=req.actor), reason=req.reason))
 
 
 @app.post("/api/market-suite/{version}/{action}", dependencies=[Depends(auth)])

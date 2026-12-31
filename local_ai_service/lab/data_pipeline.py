@@ -6,6 +6,7 @@ so datasets are reproducible against the evidence produced earlier.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -26,8 +27,16 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def failure_reason(output):
+    """Last error type of a failed command, with its message only when it is one of our UPPER_CASE reason codes."""
+    found = re.findall(r'^(?:Exception in thread "main" )?([\w.]*(?:Error|Exception))(?:: ([A-Z][A-Z0-9]*_[A-Z0-9_]+.*))?',
+                       output, re.MULTILINE)
+    return ": ".join(filter(None, found[-1]))[:200].strip() if found else ""
+
+
 def run(cmd, log, cancelled=None, deadline=None):
     with open(log, "ab") as out:
+        start = out.seek(0, os.SEEK_END)
         proc = subprocess.Popen([str(c) for c in cmd], stdout=out, stderr=subprocess.STDOUT,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         while proc.poll() is None:
@@ -43,7 +52,10 @@ def run(cmd, log, cancelled=None, deadline=None):
                 raise
             time.sleep(0.25)
     if proc.returncode != 0:
-        raise RuntimeError(f"COMMAND_FAILED rc={proc.returncode}: see {log}")
+        with open(log, "rb") as written:
+            written.seek(start)
+            reason = failure_reason(written.read().decode("utf-8", "replace").replace("\r", ""))
+        raise RuntimeError(f"COMMAND_FAILED rc={proc.returncode}: {reason + '; ' if reason else ''}see {log}")
 
 
 def java_build(cancelled=None, deadline=None):

@@ -89,8 +89,9 @@ class ErrorContractTests(unittest.TestCase):
         for name, adapter in (("cafef", cafef_provider), ("vndirect", vndirect_provider)):
             for index, failure in enumerate(failures):
                 with self.subTest(provider=name, failure=index), transport(failure) as upstream, \
-                        patch.object(adapter, "client", upstream):
+                        patch.object(adapter, "client", upstream), self.assertLogs(level="DEBUG") as logs:
                     response = client.get(f"/api/v1/{name}/equities/FPT/ohlcv{window}")
+                    self.assertNotIn(CANARY, "\n".join(logs.output))
                     self.assertEqual(response.status_code, 502)
                     self.assertEqual(response.json()["detail"]["provider"], name)
                     self.assertTrue(response.json()["detail"]["provider_error"])

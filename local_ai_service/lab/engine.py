@@ -145,6 +145,11 @@ def run(panel, frequency, config, folder, log=print, cancelled=None, deadline=No
     cv = splitters.folds(dev, gated, split, y)
     if len(cv) < 6:
         return dict(status="BLOCKED_INSUFFICIENT_DEVELOPMENT_ORIGINS", folds=len(cv), config=cfg)
+    retro_end = pd.Timestamp(cfg["retrospective_end"]) if cfg["retrospective_end"] else labeled.target_end.max()
+    retro_origins = sorted(labeled.loc[labeled.target_end.between(pd.Timestamp(cfg["retrospective_start"]), retro_end)
+                                       & labeled.cutoff.gt(dev_end), "cutoff"].unique())
+    if not retro_origins:
+        return dict(status="BLOCKED_NO_RETROSPECTIVE_ORIGINS", folds=len(cv), config=cfg)
     origins = [o for o, _, _ in cv]
     params = {}
     for name, grid in cfg["algorithms"].items():
@@ -179,9 +184,6 @@ def run(panel, frequency, config, folder, log=print, cancelled=None, deadline=No
     selected = challenger if all(checks.values()) else baseline
     lock = dict(selected=selected, baseline=baseline, challenger=challenger, params=params, gate=checks)
     (folder / "selection_before_retrospective.json").write_text(json.dumps(lock, indent=2, default=str))
-    retro_end = pd.Timestamp(cfg["retrospective_end"]) if cfg["retrospective_end"] else labeled.target_end.max()
-    retro_origins = sorted(labeled.loc[labeled.target_end.between(pd.Timestamp(cfg["retrospective_start"]), retro_end)
-                                       & labeled.cutoff.gt(dev_end), "cutoff"].unique())
     store.check_interrupt(cancelled, deadline)
     log(f"Scoring {len(retro_origins)} retrospective origins (report only) ...")
     with threadpool_limits(limits=1):

@@ -35,11 +35,18 @@ def package_path(version):
     return settings.DATA / "market-suite" / version / "runtime_package"
 
 
-def verify(path):
+def verify(path, version=None):
+    """Check every packaged file and, for a trained version, that the registry is the one its job produced."""
+    if not (path / "registry.json").is_file():
+        raise ValueError("SUITE_PACKAGE_INTEGRITY")
+    job = store.get("jobs", version) if version and version != BUNDLED else None
+    pinned = ((job or {}).get("result") or {}).get("package_sha256")  # absent for packages trained before pinning
+    if pinned and data_pipeline.sha(path / "registry.json") != pinned:
+        raise ValueError("SUITE_PACKAGE_INTEGRITY")
     registry = read(path / "registry.json")
     for name, expected in registry["runtime_files"].items():
         file = (path / name).resolve()
-        if not file.is_relative_to(path.resolve()) or data_pipeline.sha(file) != expected:
+        if not file.is_relative_to(path.resolve()) or not file.is_file() or data_pipeline.sha(file) != expected:
             raise ValueError("SUITE_PACKAGE_INTEGRITY")
     return registry
 
@@ -85,6 +92,7 @@ def report(version, task):
 
 def predict(version, ticker):
     package = package_path(version)
+    verify(package, version)
     return predict_package(package, ticker)
 
 
@@ -107,7 +115,7 @@ def training_history(page, size):
     with store._conn() as db:
         db.execute("BEGIN")
         total = db.execute("SELECT COUNT(*) FROM jobs WHERE kind='market_suite'").fetchone()[0]
-        rows = db.execute("SELECT id, trigger, status, created_at, finished_at, result FROM jobs "
+        rows = db.execute("SELECT id, trigger, status, reason, error, created_at, finished_at, result FROM jobs "
                           "WHERE kind='market_suite' ORDER BY rowid DESC LIMIT ? OFFSET ?",
                           (size, page * size)).fetchall()
     return dict(total=total, items=[dict(dict(row), result=json.loads(row["result"] or "null")) for row in rows])
@@ -125,8 +133,11 @@ def call_history(page, size, ticker):
 
 def predict_package(package, ticker):
     engine = Suite(package, role="selected")
-    return engine.run(dict(schema="local_ai.suite.batch.v1", request_id=str(uuid.uuid4()),
-                           cutoff=engine.registry["fit_as_of"], tickers=[ticker]))
+    try:
+        return engine.run(dict(schema="local_ai.suite.batch.v1", request_id=str(uuid.uuid4()),
+                               cutoff=engine.registry["fit_as_of"], tickers=[ticker]))
+    except KeyError as exc:
+        raise ValueError(f"SUITE_FEATURE_MISSING: {exc.args[0]}") from exc
 
 
 @store.serialized
@@ -138,16 +149,16 @@ def operate(version, action, reason, actor):
         with tempfile.TemporaryDirectory(dir=backup.parent) as tmp:
             copy = Path(tmp) / "package"
             shutil.copytree(package, copy)
-            verify(copy)
+            verify(copy, version)
             copy.rename(backup)
     elif action == "restore":
-        verify(backup)
+        verify(backup, version)
         if version == BUNDLED or store.kv_get("market_suite_active") == version:
             raise ValueError("ONLY_INACTIVE_TRAINED_PACKAGE_CAN_BE_RESTORED")
         with tempfile.TemporaryDirectory(dir=package.parent) as tmp:
             staged = Path(tmp) / "restored"
             shutil.copytree(backup, staged)
-            verify(staged)
+            verify(staged, version)
             previous = Path(tmp) / "previous"
             package.rename(previous)
             try:
@@ -156,10 +167,14 @@ def operate(version, action, reason, actor):
                 previous.rename(package)
                 raise
     elif action == "publish":
-        verify(package)
+        verify(package, version)
         predict_package(package, read(package / "example_request.json")["tickers"][0])
     elif action not in ("disable", "backup"):
         raise ValueError("UNKNOWN_SUITE_ACTION")
+    def package_sha(name):
+        registry = package_path(name) / "registry.json"
+        return data_pipeline.sha(registry) if registry.is_file() else None
+
     with store._conn() as db:
         db.execute("BEGIN IMMEDIATE")
         current = store.kv_get("market_suite_active")
@@ -167,8 +182,8 @@ def operate(version, action, reason, actor):
             value = version if action == "publish" else None
             db.execute("INSERT OR REPLACE INTO kv(key,value) VALUES(?,?)", ("market_suite_active", json.dumps(value)))
             if current and current != version:
-                store.record_action(db, current, "SUPERSEDED", reason, actor)
-        store.record_action(db, version, action.upper(), reason, actor)
+                store.record_action(db, current, "SUPERSEDED", reason, actor, package_sha(current))
+        store.record_action(db, version, action.upper(), reason, actor, package_sha(version))
     return dict(version=version, action=action)
 
 
@@ -215,4 +230,5 @@ def train(params, jid, log, cancelled=None, deadline=None):
     registry = verify(package)
     predict_package(package, read(package / "example_request.json")["tickers"][0])
     log(f"Saved and verified {len(registry['models'])} research tasks")
-    return dict(version=jid, snapshot_id=sid, cutoff=str(cutoff), tasks=registry["models"])
+    return dict(version=jid, snapshot_id=sid, cutoff=str(cutoff), tasks=registry["models"],
+                package_sha256=data_pipeline.sha(package / "registry.json"))

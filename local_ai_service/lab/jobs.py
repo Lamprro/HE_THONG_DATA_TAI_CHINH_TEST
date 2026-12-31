@@ -252,10 +252,11 @@ def execute_job(jid):
         store.update("jobs", jid, status="FAILED", result=exc.result, error=str(exc), finished_at=store.now())
         _record_auto_notification(job, "FAILED", error=str(exc))
     except Exception as exc:  # job failures are recorded, never crash the worker
-        log("ERROR " + str(exc))
+        error = str(exc) or type(exc).__name__
+        log("ERROR " + error)
         log(traceback.format_exc())
-        store.update("jobs", jid, status="FAILED", error=str(exc)[:500], finished_at=store.now())
-        _record_auto_notification(job, "FAILED", error=str(exc)[:200])
+        store.update("jobs", jid, status="FAILED", error=error[:500], finished_at=store.now())
+        _record_auto_notification(job, "FAILED", error=error[:200])
     finally:
         store.kv_delete(f"cancel:{jid}")
 

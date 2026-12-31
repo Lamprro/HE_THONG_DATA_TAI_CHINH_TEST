@@ -83,6 +83,10 @@ def train(experiment_id, role="selected", log=print, cancelled=None, deadline=No
     mask = splitters.train_mask(labeled, origin, cfg["split"])
     train_rows = labeled[mask] if mask is not None else labeled.iloc[0:0]
     model = None
+    if method not in engine.BASELINES or method == "MAJORITY":
+        required = int(cfg["split"]["parameters"]["min_train_rows"])
+        if len(train_rows) < required:
+            raise ValueError(f"INSUFFICIENT_FINAL_TRAIN_ROWS: {len(train_rows)} < {required}")
     if method not in engine.BASELINES:
         if train_rows[y].nunique() != 2:
             raise ValueError("FINAL_TRAIN_ONE_CLASS")
@@ -128,8 +132,9 @@ def train(experiment_id, role="selected", log=print, cancelled=None, deadline=No
 def verify_model(model):
     folder = Path(model["path"])
     a = model["artifact"]
-    if sha(folder / "model.joblib") != a["model_sha256"] or sha(folder / "latest_features.csv") != a["input_sha256"]:
-        raise RuntimeError("MODEL_INTEGRITY")
+    for name, expected in (("model.joblib", a["model_sha256"]), ("latest_features.csv", a["input_sha256"])):
+        if not (folder / name).is_file() or sha(folder / name) != expected:
+            raise ValueError("MODEL_INTEGRITY")
 
 
 @store.serialized
